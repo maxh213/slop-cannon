@@ -985,8 +985,8 @@ func TestEventLogRotatesPastTheCap(t *testing.T) {
 	require.LessOrEqual(t, info.Size(), int64(1024))
 }
 
-// A rotation is invisible to the readers except in the events that fell off
-// the end: `sc status` folds across the segments.
+// A rotation is invisible to the readers except in the agent output that
+// fell off the end: `sc status` folds across the segments.
 func TestSummariseReadsAcrossTheRotation(t *testing.T) {
 	dir := t.TempDir()
 	evs := elogRun()
@@ -1000,7 +1000,18 @@ func TestSummariseReadsAcrossTheRotation(t *testing.T) {
 
 	got, err := ReadEventLog(dir)
 	require.NoError(t, err)
-	require.NotEqual(t, len(evs), len(got), "the events before the last rotation are gone")
+	// P9-38: this used to assert that the events before the last rotation
+	// were gone, all of them. Only the agent output of the oldest segments
+	// is gone now — the scripted run's one line of it is in its first — and
+	// every lifecycle event is still read, in order.
+	var kept []events.Event
+	for _, ev := range evs {
+		if ev.Kind() != events.KindAgentOutput {
+			kept = append(kept, ev)
+		}
+	}
+	require.Less(t, len(kept), len(evs), "the scripted run has agent output to lose")
+	require.Equal(t, kept, got, "the lifecycle events before the last rotation are all still there")
 	require.Positive(t, len(got))
 
 	s, err := SummariseLog(dir, 0)

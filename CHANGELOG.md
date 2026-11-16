@@ -194,6 +194,17 @@ next version's entry.
 
 ### Fixed
 
+- `sc status` and the end-of-run summary cover the whole run again, however
+  long it is. The run log rotates at 64 MiB and keeps one older segment, and
+  nearly all of a segment is agent output, so on a three-week run the two
+  segments held its last nine hours and everything before that was missing
+  from both reports. A rotation now moves every event that is not agent
+  output into a third file, `events.history.jsonl`, before the oldest
+  segment is replaced, and the reports read it first. Agent output stays
+  bounded at two segments (it is also in `agents/<agent-id>.log`), and
+  `sc watch` and `sc dash` replay the two segments as before. The step is
+  safe to kill at any point, and if it fails the log rotates the old way
+  with one warning.
 - A run records what it spends whether or not a cap is set. With neither
   `limits.max_tokens` nor `limits.max_cost_usd` configured nothing was
   metered, so a three-week run of 3,722 agent sessions ended with a recorded

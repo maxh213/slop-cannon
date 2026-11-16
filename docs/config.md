@@ -40,6 +40,16 @@ It goes under `$XDG_STATE_HOME/slop-cannon/<repo-id>/runs/<run-id>/`
 directory name plus 12 hex digits of the SHA-256 of its canonical absolute
 path, for example `my-app-3f2c9a1b7d0e`.
 
+The layout of a run directory is in
+[architecture.md](architecture.md#resume). The run's event log in it is up
+to three files: `events.jsonl` (the live segment, rolled over at 64 MiB),
+`events.jsonl.1` (the segment before it; one is kept) and
+`events.history.jsonl` (every event except agent output from the segments
+older than that, kept for the whole run and not size-capped). So the disk a
+run's agent output costs in the event log is bounded at two segments, while
+`sc status` and the end-of-run summary still cover the run from its first
+event.
+
 ## Keys
 
 Unknown keys are errors ("unknown key" with the line number), so typos never

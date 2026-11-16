@@ -907,6 +907,46 @@ func TestStatusShowsSpend(t *testing.T) {
 	}
 }
 
+// TestStatusCoversARunWhoseLogHasRotated is P9-38 where a user meets it. The
+// recorded run is written through a log small enough to roll over several
+// times, and `sc status` still reports all of it. It used to report what
+// the last two segments held: on the three-week run this was found on, the
+// last nine hours.
+func TestStatusCoversARunWhoseLogHasRotated(t *testing.T) {
+	_, repo := statusEnv(t)
+	dir := config.RunDir(repo, statusRunID)
+	_, err := orchestrator.EnsureRunDir(dir)
+	require.NoError(t, err)
+	evs := statusEvents(repo, dir)
+	log, err := orchestrator.OpenEventLogWith(dir, orchestrator.EventLogOptions{MaxBytes: 600})
+	require.NoError(t, err)
+	for _, ev := range evs {
+		require.NoError(t, log.Write(ev))
+	}
+	require.NoError(t, log.Close())
+	require.GreaterOrEqual(t, log.Rotations(), 3, "the recorded run must outgrow its two segments")
+	require.FileExists(t, filepath.Join(dir, orchestrator.EventLogHistoryName))
+
+	rep, err := RunStatus(repo, "", -1)
+	require.NoError(t, err)
+	require.NotNil(t, rep.Summary)
+	want := orchestrator.Summarise(evs, -1)
+	got := *rep.Summary
+	require.Empty(t, got.Notes, "a rotation is not damage")
+	// Only agent output is allowed to be missing: the recorded run's one
+	// line of it was in the first segment.
+	require.Equal(t, want.Events-want.Output, got.Events)
+	require.Zero(t, got.Output)
+	want.Events, want.Output = got.Events, got.Output
+	require.Equal(t, want, got, "the fold of a rotated log is the fold of the whole run")
+
+	out, err := rootRun(t, "--repo", repo, "status", "--live=false")
+	require.NoError(t, err)
+	require.Contains(t, out, "started    "+statusEpoch.Format(statusTimeFormat), "the run's first event is still read")
+	require.Regexp(t, `(?m)^beads +3\b`, out, "all three beads of the plan in the first segment")
+	require.Regexp(t, `(?m)^delivery +1 pull request, 1 merge`, out)
+}
+
 // TestStatusQuantity pins the grouping the `spend` row uses.
 func TestStatusQuantity(t *testing.T) {
 	for n, want := range map[int64]string{

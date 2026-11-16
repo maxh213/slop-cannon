@@ -224,7 +224,7 @@ directory:
 | `prompts/<agent-id>.md` | the prompt each agent was fired with |
 | `agents/<agent-id>.log` | one file per agent: everything that session printed |
 | `sc.log` | the orchestrator's own log, JSON lines (`sc logs`) |
-| `events.jsonl` | every event the run published, the same envelopes `--json` prints |
+| `events.jsonl` | every event the run published, the same envelopes `--json` prints. Past 64 MiB it rolls into `events.jsonl.1`, and the events of older segments, agent output excepted, are kept in `events.history.jsonl` |
 | `state.json` | the run's resumable state (`sc status`, `sc resume`) |
 | `wt/<bead-id>/` | the worktree each bead was implemented in |
 | `run.lock` | in `<state-dir>`, not the run directory: one live run per repository |

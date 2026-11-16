@@ -37,16 +37,23 @@ import (
 //
 // The file is bounded (P6-33): past [DefaultEventLogMaxBytes] it is rolled
 // into [EventLogRotatedName] and a fresh one is started, so a multi-day
-// autopilot run costs two segments rather than everything it ever said.
-// [ReadEventLog] and [SummariseLog] read across the rotation.
+// autopilot run costs two segments of agent output rather than everything
+// its agents ever printed. What a rotation drops is only that output: every
+// other event of the segment it replaces is kept in [EventLogHistoryName]
+// (P9-38, eventlog_history.go), so the record of what the run did is whole
+// however long it runs. [ReadEventLog] and [SummariseLog] read the history
+// and across the rotation.
 
 // EventLogName is the run log file inside the run directory.
 const EventLogName = "events.jsonl"
 
 // EventLogRotatedName is the previous segment of the run log, the one
 // [EventLog] rolls the live file into when it passes its size cap (P6-33).
-// Exactly one rotated segment is kept: a run whose log has rolled twice has
-// lost its oldest events, which is the price of a bounded run directory.
+// Exactly one rotated segment is kept. A run whose log has rolled twice has
+// lost the agent output of its oldest segment, which is the price of a
+// bounded run directory and is also in agents/<agent-id>.log; it has not
+// lost anything else, because the lifecycle events of a segment are moved
+// to [EventLogHistoryName] before it is replaced (P9-38).
 const EventLogRotatedName = EventLogName + ".1"
 
 // DefaultEventLogMaxBytes is the size at which the run log rotates. One
@@ -54,7 +61,9 @@ const EventLogRotatedName = EventLogName + ".1"
 // autopilot run that never stops on its own (D-18), make an uncapped log a
 // disk-filling machine; 64 MiB of JSONL is a few hundred thousand events, far
 // more than any reader needs and small enough to keep. Two segments are kept,
-// so a run directory's log costs at most twice this.
+// so the agent output in a run directory's log costs at most twice this. The
+// history beside them ([EventLogHistoryName]) is not capped, and does not
+// need to be: it holds no output, which is all but a percent or two of a log.
 const DefaultEventLogMaxBytes int64 = 64 << 20
 
 // DefaultRecentEvents is how many recent events [Summarise] keeps, and the
@@ -101,6 +110,10 @@ type EventLog struct {
 	err       error
 	warned    bool
 	closed    bool
+
+	// fault is the seam the rotation tests interrupt a rotation through
+	// ([EventLog.at]). Nothing in production sets it.
+	fault func(eventLogStep) error
 }
 
 // EventLogOptions configures [OpenEventLogWith]. The zero value is what
@@ -129,11 +142,16 @@ func OpenEventLog(runDir string, logger *slog.Logger) (*EventLog, error) {
 // restarts.
 //
 // The file is capped: once it passes MaxBytes the live file is renamed to
-// [EventLogRotatedName] — replacing the previous rotated segment — and a
+// [EventLogRotatedName] — replacing the previous rotated segment, whose
+// lifecycle events are moved to [EventLogHistoryName] first (P9-38) — and a
 // fresh one is started (P6-33). Every reader in this package
-// ([ReadEventLog], [SummariseLog], and so `sc status`) reads the rotated
-// segment before the live one, so a rotation is invisible to them except in
-// the events that fell off the end.
+// ([ReadEventLog], [SummariseLog], and so `sc status`) reads the history,
+// then the rotated segment, then the live one, so a rotation is invisible
+// to them except in the agent output that fell off the end.
+//
+// A rotation the previous process died in the middle of is settled before
+// the live file is opened ([settleEventLogArchive]): an archive it had not
+// finished is undone, to be done again by the rotation that is still due.
 func OpenEventLogWith(runDir string, opts EventLogOptions) (*EventLog, error) {
 	if runDir == "" {
 		return nil, errors.New("orchestrator: OpenEventLog: empty run directory")
@@ -143,13 +161,22 @@ func OpenEventLogWith(runDir string, opts EventLogOptions) (*EventLog, error) {
 		return nil, fmt.Errorf("orchestrator: create run directory: %w", err)
 	}
 	path := EventLogPath(dir)
-	f, size, err := openEventLogFile(path)
-	if err != nil {
-		return nil, err
-	}
 	logger := opts.Logger
 	if logger == nil {
 		logger = slog.Default()
+	}
+	// This has to come before the live file is opened, because opening
+	// creates it and its absence is what says a rotation got as far as its
+	// rename. A failure is not a reason to refuse the run its log: the
+	// journal stays, every reader goes on honouring it, and the next
+	// rotation tries again and warns if it still cannot.
+	if err := settleEventLogArchive(dir); err != nil {
+		logger.Debug("an interrupted run log rotation could not be settled yet",
+			slog.String("path", path), slog.Any("err", err))
+	}
+	f, size, err := openEventLogFile(path)
+	if err != nil {
+		return nil, err
 	}
 	max := opts.MaxBytes
 	if max == 0 {
@@ -247,7 +274,7 @@ func (l *EventLog) Write(ev events.Event) error {
 		l.err = fmt.Errorf("orchestrator: write %s: %w", l.path, os.ErrClosed)
 		return l.err
 	}
-	if err := l.rotateLocked(); err != nil {
+	if err := l.rotateLocked(ev); err != nil {
 		l.err = err
 		return err
 	}
@@ -260,17 +287,28 @@ func (l *EventLog) Write(ev events.Event) error {
 }
 
 // rotateLocked rolls the live file into [EventLogRotatedName] when it has
-// passed the cap, and starts a fresh one (P6-33). The caller holds l.mu.
+// passed the cap, and starts a fresh one (P6-33). The caller holds l.mu;
+// trigger is the event whose write found the file full.
 //
 // The rotation happens before the write that would have gone over, so a
 // segment never exceeds the cap by more than the last event that fitted
 // under it, and the reader's "the rotated segment came first" rule holds
 // without any bookkeeping in the file itself.
-func (l *EventLog) rotateLocked() error {
+//
+// The segment the rename replaces gives up its lifecycle events first
+// (P9-38, [EventLog.archiveLocked]). That step can fail without the
+// rotation failing: the run then keeps logging exactly as it did before
+// there was a history, and says so once ([EventLog.warnArchiveLocked]). A
+// failed tidy-up never stops a run. The order of the steps after it — the
+// rename, the journal, the new live file — is what makes the archive safe
+// to interrupt, and is explained in eventlog_history.go.
+func (l *EventLog) rotateLocked(trigger events.Event) error {
 	if l.max <= 0 || l.size < l.max {
 		return nil
 	}
-	rotated := filepath.Join(filepath.Dir(l.path), EventLogRotatedName)
+	dir := filepath.Dir(l.path)
+	rotated := filepath.Join(dir, EventLogRotatedName)
+	archived, archiveErr := l.archiveLocked(dir)
 	if err := l.f.Sync(); err != nil {
 		return fmt.Errorf("orchestrator: sync %s: %w", l.path, err)
 	}
@@ -287,6 +325,14 @@ func (l *EventLog) rotateLocked() error {
 		l.f, l.cw.w, l.cw.n, l.size = f, f, size, size
 		return fmt.Errorf("orchestrator: rotate %s: %w", l.path, err)
 	}
+	_ = l.at(eventLogRenamed)
+	// The segment the journal guarded is gone, so whatever the archive
+	// managed is final and the journal says nothing any more. It goes before
+	// the new live file is created: a journal beside a live file is how an
+	// archive whose rename never happened is recognised. One that cannot be
+	// removed is retried by the next rotation.
+	_ = removeEventLogJournal(dir)
+	_ = l.at(eventLogCommitted)
 	f, _, err := openEventLogFile(l.path)
 	if err != nil {
 		return err
@@ -294,7 +340,11 @@ func (l *EventLog) rotateLocked() error {
 	l.f, l.cw.w, l.cw.n, l.size = f, f, 0, 0
 	l.rotations++
 	l.log.Info("run log rotated", slog.String("path", l.path),
-		slog.String("rotated", rotated), slog.Int64("bytes", l.max))
+		slog.String("rotated", rotated), slog.Int64("bytes", l.max),
+		slog.Int("archived", archived))
+	if archiveErr != nil {
+		l.warnArchiveLocked(trigger, archiveErr)
+	}
 	return nil
 }
 
@@ -537,8 +587,10 @@ func (m multiPublisher) Publish(ev events.Event) {
 	}
 }
 
-// ReadEventLog reads every event of <runDir>/events.jsonl. A missing file
-// is [ErrNoEventLog].
+// ReadEventLog reads every event the run log of runDir still holds, oldest
+// first: the lifecycle events of the whole run ([EventLogHistoryName],
+// P9-38), then everything in the rotated segment and the live file. A run
+// directory with no log is [ErrNoEventLog].
 //
 // A line that does not parse is skipped rather than ending the read: the
 // events after a damaged line are as real as the ones before it, and a log
@@ -567,11 +619,20 @@ func ReadEventLog(runDir string) ([]events.Event, error) {
 }
 
 // EventLogSegments returns the run log's files in publication order: the
-// rotated segment (P6-33) first, then the live one, leaving out the ones
-// that do not exist. An empty result means the run has no log at all.
+// history (P9-38) first, then the rotated segment (P6-33), then the live
+// one, leaving out the ones that do not exist. An empty result means the
+// run has no log at all.
+//
+// It names the files and nothing more. A reader that concatenated them
+// while a rotation was half done could see a segment's lifecycle events in
+// the history and in the rotated segment both; [ReadEventLog] and
+// [SummariseLog] read through [openEventLogStream], which does not.
 func EventLogSegments(runDir string) []string {
 	dir := filepath.Clean(runDir)
 	var out []string
+	if path := filepath.Join(dir, EventLogHistoryName); isRegularFile(path) {
+		out = append(out, path)
+	}
 	for _, name := range []string{EventLogRotatedName, EventLogName} {
 		path := filepath.Join(dir, name)
 		if _, err := os.Stat(path); err == nil {
@@ -581,41 +642,145 @@ func EventLogSegments(runDir string) []string {
 	return out
 }
 
+// isRegularFile reports whether path names an ordinary file. The history is
+// a segment only when it is one: a directory or a device by that name is
+// not something a reader can be handed.
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+// eventLogOpenAttempts is how many times [openEventLogStream] opens the
+// segments looking for a moment no rotation is moving them. A rotation is
+// hours apart on a real run and takes a moment, so the second attempt is
+// already rare.
+const eventLogOpenAttempts = 4
+
 // openEventLogStream opens every segment of the run log and returns them as
-// one stream, oldest first, so a reader sees the run's events in the order
-// they were published whether or not the log has rotated. The returned func
-// closes the files. A run with no log at all is [ErrNoEventLog].
+// one stream, oldest first — the history, the rotated segment, the live
+// file — so a reader sees the run's events in the order they were published
+// whether or not the log has rotated. The returned func closes the files. A
+// run with no log at all is [ErrNoEventLog].
+//
+// Every lifecycle event is in the stream exactly once, including while a
+// rotation is under way and after one that a crash cut short (P9-38). Two
+// things make that so. The journal says how much of the history can be
+// trusted: while an archive is unfinished ([eventLogMark.unfinished]) the
+// history is read only up to the size it had before, because past that it
+// repeats the rotated segment. And the three files are opened between two
+// observations of the directory ([eventLogMarkOf]); if they differ, a
+// rotation moved something while the files were being opened, and the
+// segments are opened again. Once open, the files stay what they were
+// whatever a later rotation renames.
 func openEventLogStream(runDir string) (io.Reader, func(), error) {
-	segments := EventLogSegments(runDir)
-	if len(segments) == 0 {
-		return nil, nil, fmt.Errorf("%w at %s", ErrNoEventLog, EventLogPath(runDir))
+	return openEventLogStreamWith(runDir, nil)
+}
+
+// openEventLogStreamWith is [openEventLogStream] with a hook that runs once
+// the segments are open and before the directory is looked at again, which
+// is where a test puts a rotation. Production passes nil.
+func openEventLogStreamWith(runDir string, opened func()) (io.Reader, func(), error) {
+	dir := filepath.Clean(runDir)
+	for attempt := 1; ; attempt++ {
+		before := eventLogMarkOf(dir)
+		v, err := openEventLogView(dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		if opened != nil {
+			opened()
+		}
+		after := eventLogMarkOf(dir)
+		if before.same(after) || attempt >= eventLogOpenAttempts {
+			return v.stream(after), v.close, nil
+		}
+		v.close()
 	}
-	files := make([]*os.File, 0, len(segments))
-	readers := make([]io.Reader, 0, len(segments))
-	closeAll := func() {
-		for _, f := range files {
+}
+
+// eventLogView is the run log's segments, open, with the size the history
+// had when it was opened.
+type eventLogView struct {
+	history      *os.File
+	historyBytes int64
+	rotated      *os.File
+	live         *os.File
+}
+
+// openEventLogView opens whichever of the three segments exist. None at all
+// is [ErrNoEventLog].
+func openEventLogView(dir string) (*eventLogView, error) {
+	v := &eventLogView{}
+	open := func(name string) (*os.File, error) {
+		path := filepath.Join(dir, name)
+		f, err := os.Open(path) //nolint:gosec // the run directory sc owns (D-23).
+		if errors.Is(err, os.ErrNotExist) {
+			// Never written, or rotated away between two looks: the events
+			// are in a segment that is there.
+			return nil, nil
+		}
+		if err != nil {
+			v.close()
+			return nil, fmt.Errorf("orchestrator: read %s: %w", path, err)
+		}
+		return f, nil
+	}
+	var err error
+	if isRegularFile(filepath.Join(dir, EventLogHistoryName)) {
+		if v.history, err = open(EventLogHistoryName); err != nil {
+			return nil, err
+		}
+	}
+	if v.history != nil {
+		info, serr := v.history.Stat()
+		if serr != nil {
+			v.close()
+			return nil, fmt.Errorf("orchestrator: stat %s: %w", v.history.Name(), serr)
+		}
+		v.historyBytes = info.Size()
+	}
+	if v.rotated, err = open(EventLogRotatedName); err != nil {
+		return nil, err
+	}
+	if v.live, err = open(EventLogName); err != nil {
+		return nil, err
+	}
+	if v.history == nil && v.rotated == nil && v.live == nil {
+		return nil, fmt.Errorf("%w at %s", ErrNoEventLog, EventLogPath(dir))
+	}
+	return v, nil
+}
+
+// close closes the segments that were opened.
+func (v *eventLogView) close() {
+	for _, f := range []*os.File{v.history, v.rotated, v.live} {
+		if f != nil {
 			_ = f.Close()
 		}
 	}
-	for _, path := range segments {
-		f, err := os.Open(path) //nolint:gosec // the run directory sc owns (D-23).
-		if errors.Is(err, os.ErrNotExist) {
-			// It rotated between the listing and the open; the events are
-			// in the segment we are about to read.
-			continue
+}
+
+// stream is the segments as one reader, oldest first, with the history cut
+// to what the directory, as m observed it, says can be trusted.
+func (v *eventLogView) stream(m eventLogMark) io.Reader {
+	var readers []io.Reader
+	if v.history != nil {
+		limit := v.historyBytes
+		if m.unfinished() && m.journal.HistoryBytes < limit {
+			limit = m.journal.HistoryBytes
 		}
-		if err != nil {
-			closeAll()
-			return nil, nil, fmt.Errorf("orchestrator: read %s: %w", path, err)
-		}
-		files = append(files, f)
-		readers = append(readers, f)
+		// The newline keeps a history that ends mid-line — only ever the
+		// leftover of a failed archive — from swallowing the first event of
+		// the segment after it. A blank line is nothing to a reader.
+		readers = append(readers, io.LimitReader(v.history, limit), strings.NewReader("\n"))
 	}
-	if len(readers) == 0 {
-		closeAll()
-		return nil, nil, fmt.Errorf("%w at %s", ErrNoEventLog, EventLogPath(runDir))
+	if v.rotated != nil {
+		readers = append(readers, v.rotated)
 	}
-	return io.MultiReader(readers...), closeAll, nil
+	if v.live != nil {
+		readers = append(readers, v.live)
+	}
+	return io.MultiReader(readers...)
 }
 
 // logDamage is what a run log turned out to be missing: lines that did not
@@ -875,8 +1040,9 @@ func (s RunSummary) Settled() int {
 // autopilot run never stops on its own — while `sc status` reads it only to
 // print a fold and the last few events. Nothing but the summary and those
 // few events is ever held in memory. A log that has rotated (P6-33) is read
-// across its segments, oldest first, so the fold does not change shape the
-// moment the file rolls over.
+// across its segments, oldest first, history included (P9-38), so the fold
+// covers the whole run however many times the file has rolled over: every
+// event but agent output, of which it sees the last two segments' worth.
 func SummariseLog(runDir string, recent int) (RunSummary, error) {
 	path := EventLogPath(runDir)
 	r, closeAll, err := openEventLogStream(runDir)
