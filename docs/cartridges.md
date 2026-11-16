@@ -103,7 +103,7 @@ gated; `WebFetch`, `WebSearch` and any other prompting tool stay denied.
 | `ToolPolicy` | Flags | Effect |
 |---|---|---|
 | `read_only` | `--allowedTools <ReadOnlyShell> --disallowedTools Edit,Write,MultiEdit,NotebookEdit` | Claude Code 2.1.258 offers `Glob` and `Grep` **only when `Bash` is disallowed** (compare the `tools` arrays in the `init` lines of `tool-disallowed.jsonl` and `shell-denied.jsonl`), so with a restricted `Bash` a planner explores with shell commands. `ReadOnlyShell` (`claude.ReadOnlyShell`) allows exactly `ls`, `pwd`, `tree`, `find`, `fd`, `cat`, `head`, `tail`, `wc`, `file`, `stat`, `grep`, `rg`, `ag`, `diff`, `git status`, `git log`, `git show`, `git diff`, `git branch`, `git ls-files`, `git blame`, `git rev-parse` and `bd` (each with any arguments); every other command is refused (fixture `shell-denied.jsonl`: `ls` ran, `touch` was denied, no file appeared). |
-| `browse` | `--allowedTools <ReadOnlyShell>,<BrowserTools> --disallowedTools Edit,Write,MultiEdit,NotebookEdit,WebSearch,WebFetch,<BrowserWithheldTools> --mcp-config <file> --strict-mcp-config` | The UX steward looking at the running product. Everything `read_only` allows, plus twelve tools of one browser MCP server that can visit one origin. No command beyond the read-only shell, no file-editing tool, no web search or fetch (`RunSpec.Web` is refused with this policy), and nothing that runs script in the page or uploads a file. The lists and the server are in [the next section](#the-browser-of-a-browse-firing). |
+| `browse` | `--allowedTools <ReadOnlyShell>,<BrowserTools> --disallowedTools Edit,Write,MultiEdit,NotebookEdit,WebSearch,WebFetch,<BrowserWithheldTools> --mcp-config <file> --strict-mcp-config` | The UX steward looking at the running product. Everything `read_only` allows, plus thirteen tools of one browser MCP server that can visit one origin. No command beyond the read-only shell, no file-editing tool, no web search or fetch (`RunSpec.Web` is refused with this policy), and nothing that runs script in the page or uploads a file. The lists and the server are in [the next section](#the-browser-of-a-browse-firing). |
 | `read_exec` | `--allowedTools Bash --disallowedTools Edit,Write,MultiEdit,NotebookEdit` | Testers can run builds and tests. A shell command can still write files; the policy is about which tools are offered and the worktree is disposable. |
 | `read_write` | `--allowedTools Bash,Edit,Write,MultiEdit,NotebookEdit` | Engineers. |
 
@@ -194,16 +194,28 @@ navigation, a `302` from the served app, an image, `fetch`, an iframe, a
 WebSocket, a meta refresh, `location.href` or `window.open`; `file:` URLs
 were refused by the server; a screenshot named `../x.png` or `/tmp/x.png`
 was refused. `TestStewardLiveBrowserHoldsOneOrigin` repeats that check
-against the real server:
+against the real server, and `TestStewardLiveBrowserSnapshotsAndDialogs`
+checks the two other things an audit leans on:
 
 ```
-SC_BROWSER_LIVE=1 go test -run TestStewardLiveBrowserHoldsOneOrigin -v ./internal/cartridge/
+SC_BROWSER_LIVE=1 go test -run TestStewardLiveBrowser -v ./internal/cartridge/
 ```
 
-It needs `npx` and a Chromium, so it is skipped without the variable and
-never runs in CI. `SC_BROWSER_EXECUTABLE=<path to a chrome binary>` makes it
-use a Chromium build other than the one the pinned release downloads. Run
-it before raising `config.BrowserServerVersion`.
+They need `npx` and a Chromium, so they are skipped without the variable
+and never run in CI. `SC_BROWSER_EXECUTABLE=<path to a chrome binary>` makes
+them use a Chromium build other than the one the pinned release downloads.
+Run them before raising `config.BrowserServerVersion`.
+
+**Counting controls.** With `--snapshot-mode none` an action's reply
+carries the page's URL and title and no snapshot, so the agent counts a
+screen's controls from an explicit `browser_snapshot`. That call returns
+the whole accessibility tree inline as YAML, not only what is in the
+viewport: on a test page with six links, fourteen buttons in two nested
+rows, a form, a table and one more button 4000 pixels below the fold, every
+one of them was in the reply (checked 2026-11-16, the second test above).
+`browser_snapshot` also takes `boxes: true`, which adds each element's
+bounding box in CSS pixels, so a target's size and whether it is in the
+first viewport can be measured rather than guessed.
 
 **The config file.** `Run` writes `browser-mcp.json` (mode 0600) into
 `RunSpec.Browser.ConfigDir`, which sc names under the run directory and
@@ -217,8 +229,8 @@ rules below are `mcp__browser__browser_navigate` and so on.
 
 | | Tools of the pinned server |
 |---|---|
-| Allowed (`claude.BrowserTools`) | `browser_navigate`, `browser_navigate_back`, `browser_click`, `browser_hover`, `browser_type`, `browser_press_key`, `browser_select_option`, `browser_resize`, `browser_wait_for`, `browser_snapshot`, `browser_take_screenshot`, `browser_close` |
-| Withheld (`claude.BrowserWithheldTools`) | `browser_evaluate` and `browser_run_code_unsafe` (arbitrary script), `browser_file_upload` and `browser_drop` (a file from the machine into the page), `browser_tabs`, `browser_drag`, `browser_fill_form`, `browser_find`, `browser_handle_dialog`, `browser_emulate_media`, `browser_console_messages`, `browser_network_requests`, `browser_network_request` |
+| Allowed (`claude.BrowserTools`) | `browser_navigate`, `browser_navigate_back`, `browser_click`, `browser_hover`, `browser_type`, `browser_press_key`, `browser_select_option`, `browser_resize`, `browser_wait_for`, `browser_handle_dialog`, `browser_snapshot`, `browser_take_screenshot`, `browser_close` |
+| Withheld (`claude.BrowserWithheldTools`) | `browser_evaluate` and `browser_run_code_unsafe` (arbitrary script), `browser_file_upload` and `browser_drop` (a file from the machine into the page), `browser_tabs`, `browser_drag`, `browser_fill_form`, `browser_find`, `browser_emulate_media`, `browser_console_messages`, `browser_network_requests`, `browser_network_request` |
 
 Under `dontAsk` the allow-list alone is the boundary: a tool that is not on
 it cannot be called, including one a later release of the server adds. The
@@ -242,17 +254,17 @@ port where nothing listens, and the `init` line comes before the first
 request. It needs `npx`; it does not need a Chromium. Last run against
 Claude Code 2.1.325 on 2026-11-16: `permissionMode` was `dontAsk`,
 `mcp_servers` was the one server `browser` with status `connected`, and the
-tools offered were the twelve allowed browser tools, none of the withheld
+tools offered were the thirteen allowed browser tools, none of the withheld
 ones, and no `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebSearch` or
 `WebFetch`.
 
-**A JavaScript dialog ends the session's use of the browser.** While an
-`alert`, `confirm` or `prompt` is open the pinned server refuses the
-snapshot, screenshot and key tools ("does not handle the modal state"),
-navigating away does not clear it, and `browser_close` does not return
-(checked 2026-11-16). The one tool that answers a dialog,
-`browser_handle_dialog`, is withheld. Until that changes, the flows a
-repository describes for the steward must not pass through a dialog.
+**Why answering a dialog is allowed.** While an `alert`, `confirm` or
+`prompt` is open the pinned server refuses the snapshot, screenshot and key
+tools ("does not handle the modal state"), navigating away does not clear
+it, and `browser_close` does not return (checked 2026-11-16). Without
+`browser_handle_dialog` the first `confirm` in a flow would end the
+session's use of the browser. The tool accepts or dismisses the dialog and
+can give a `prompt` its text; it runs no script and reads no file.
 
 ### Environment
 

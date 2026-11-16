@@ -22,11 +22,13 @@ Neither file is machine-specific; nothing was edited.
 2. Regenerate `help.txt` with the command above and read the diff: a renamed
    or removed flag, or a change to either sentence, changes
    `cartridge.Browser.ServerArgs`.
-3. Run the live check, which starts the real server, compares its tool list
-   with `tools.txt` and tries to leave the one origin it is given:
+3. Run the live checks, which start the real server, compare its tool list
+   with `tools.txt`, try to leave the one origin it is given, and check
+   that an explicit snapshot is the whole page and that a dialog can be
+   answered:
 
    ```
-   SC_BROWSER_LIVE=1 go test -run TestStewardLiveBrowserHoldsOneOrigin -v ./internal/cartridge/
+   SC_BROWSER_LIVE=1 go test -run TestStewardLiveBrowser -v ./internal/cartridge/
    ```
 
    It needs `npx` and a Chromium. `SC_BROWSER_EXECUTABLE=<chrome binary>`

@@ -18,7 +18,7 @@ import (
 )
 
 // stewardAllowedBrowserRules is the browse allow-list beyond the read-only
-// shell, written out: these twelve permission rules and no others.
+// shell, written out: these thirteen permission rules and no others.
 var stewardAllowedBrowserRules = []string{
 	"mcp__browser__browser_navigate",
 	"mcp__browser__browser_navigate_back",
@@ -29,6 +29,7 @@ var stewardAllowedBrowserRules = []string{
 	"mcp__browser__browser_select_option",
 	"mcp__browser__browser_resize",
 	"mcp__browser__browser_wait_for",
+	"mcp__browser__browser_handle_dialog",
 	"mcp__browser__browser_snapshot",
 	"mcp__browser__browser_take_screenshot",
 	"mcp__browser__browser_close",
@@ -48,7 +49,6 @@ var stewardDeniedRules = []string{
 	"mcp__browser__browser_drag",
 	"mcp__browser__browser_fill_form",
 	"mcp__browser__browser_find",
-	"mcp__browser__browser_handle_dialog",
 	"mcp__browser__browser_emulate_media",
 	"mcp__browser__browser_console_messages",
 	"mcp__browser__browser_network_requests",
@@ -86,7 +86,7 @@ func stewardServerTools(t testing.TB) []string {
 
 // TestStewardBrowsePolicyClaudeFlags pins what a browse firing is given on
 // Claude Code: the exact flags, the exact allow-list (the read-only shell
-// plus twelve browser tools; no file-editing tool, no web tool, nothing that
+// plus thirteen browser tools; no file-editing tool, no web tool, nothing that
 // runs script or uploads a file), the deny list, and the MCP config file Run
 // writes for the one server the session may use.
 func TestStewardBrowsePolicyClaudeFlags(t *testing.T) {
@@ -100,7 +100,7 @@ func TestStewardBrowsePolicyClaudeFlags(t *testing.T) {
 	allowed := strings.Split(flags[3], ",")
 	assert.Equal(t, ReadOnlyShell, allowed[:len(ReadOnlyShell)], "browse allows everything read_only allows")
 	assert.Equal(t, stewardAllowedBrowserRules, allowed[len(ReadOnlyShell):])
-	assert.Len(t, stewardAllowedBrowserRules, 12)
+	assert.Len(t, stewardAllowedBrowserRules, 13)
 	for _, rule := range allowed {
 		for _, tool := range append(append([]string{"Bash"}, editTools...), WebTools...) {
 			assert.NotEqual(t, tool, rule, "the browse allow-list must not hold %s", tool)

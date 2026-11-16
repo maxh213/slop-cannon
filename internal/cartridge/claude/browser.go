@@ -26,13 +26,22 @@ const BrowserConfigFile = "browser-mcp.json"
 
 // BrowserTools is the closed list of the browser server's tools a browse
 // firing may call, by the server's own names: navigate, go back, click,
-// hover, type, press a key, select an option, resize, wait, take an
-// accessibility snapshot, take a screenshot, close. Under dontAsk nothing
-// else that server offers can be called, whatever a later release adds.
+// hover, type, press a key, select an option, resize, wait, answer a
+// JavaScript dialog, take an accessibility snapshot, take a screenshot,
+// close. Under dontAsk nothing else that server offers can be called,
+// whatever a later release adds.
+//
+// Answering a dialog is on the list because the session cannot go on
+// without it: while an alert, confirm or prompt is open the server refuses
+// the snapshot, screenshot and key tools, navigating away does not clear it
+// and closing the browser does not return. It accepts or dismisses the
+// dialog and can give a prompt its text; it runs no script and reads no
+// file.
 var BrowserTools = []string{
 	"browser_navigate", "browser_navigate_back",
 	"browser_click", "browser_hover", "browser_type", "browser_press_key", "browser_select_option",
 	"browser_resize", "browser_wait_for",
+	"browser_handle_dialog",
 	"browser_snapshot", "browser_take_screenshot",
 	"browser_close",
 }
@@ -49,7 +58,7 @@ var BrowserWithheldTools = []string{
 	"browser_evaluate", "browser_run_code_unsafe",
 	"browser_file_upload", "browser_drop",
 	"browser_tabs", "browser_drag", "browser_fill_form", "browser_find",
-	"browser_handle_dialog", "browser_emulate_media",
+	"browser_emulate_media",
 	"browser_console_messages", "browser_network_requests", "browser_network_request",
 }
 

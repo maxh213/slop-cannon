@@ -134,6 +134,78 @@ func (c *stewardLiveClient) call(tool string, args map[string]any) (string, bool
 	return strings.Join(text, "\n"), isError
 }
 
+// stewardLiveBrowser starts the real pinned browser server for origin the
+// way a browse firing does (Browser.ServerCommand), in a directory standing
+// in for the agent's worktree, and completes the MCP handshake. The server
+// and everything it started are killed when the test ends.
+func stewardLiveBrowser(t *testing.T, origin string) (client *stewardLiveClient, b Browser, worktree string) {
+	t.Helper()
+	if os.Getenv("SC_BROWSER_LIVE") == "" {
+		t.Skip("set SC_BROWSER_LIVE=1 to start the real browser server")
+	}
+	state := t.TempDir()
+	worktree = t.TempDir()
+	b = Browser{
+		Command:       config.DefaultBrowserCommand(),
+		Origin:        origin,
+		ScreenshotDir: filepath.Join(state, "shots"),
+		Viewports:     []string{"1280x800", "390x844"},
+		ConfigDir:     state,
+	}
+	if exe := os.Getenv("SC_BROWSER_EXECUTABLE"); exe != "" {
+		b.Command = append(b.Command, "--executable-path", exe)
+	}
+	require.NoError(t, os.MkdirAll(b.ScreenshotDir, 0o700))
+	argv, err := b.ServerCommand()
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // the command under test
+	cmd.Dir = worktree                                    // where the CLI would start it: the agent's worktree
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Stderr = io.Discard
+	stdin, err := cmd.StdinPipe()
+	require.NoError(t, err)
+	stdout, err := cmd.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		done := make(chan struct{})
+		go func() { _ = cmd.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(15 * time.Second):
+		}
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	})
+
+	client = &stewardLiveClient{t: t, stdin: stdin, replies: make(chan map[string]any, 16)}
+	go func() {
+		defer close(client.replies)
+		sc := bufio.NewScanner(stdout)
+		sc.Buffer(make([]byte, 1<<20), 64<<20)
+		for sc.Scan() {
+			var msg map[string]any
+			if json.Unmarshal(sc.Bytes(), &msg) == nil {
+				client.replies <- msg
+			}
+		}
+	}()
+
+	// A client that advertises workspace roots, as Claude Code does: the
+	// server must not ask for them (--ignore-roots).
+	hello := client.request("initialize", map[string]any{
+		"protocolVersion": "2025-06-18",
+		"capabilities":    map[string]any{"roots": map[string]any{"listChanged": true}},
+		"clientInfo":      map[string]any{"name": "sc-live-test", "version": "0"},
+	})
+	require.Nil(t, hello["error"], "initialize: %v", hello["error"])
+	client.send(map[string]any{"method": "notifications/initialized"})
+	return client, b, worktree
+}
+
 // TestStewardLiveBrowserHoldsOneOrigin starts the real pinned browser server
 // exactly as a browse firing would (Browser.ServerCommand) and tries to
 // leave the one origin it was given: directly, through redirects the served
@@ -195,66 +267,8 @@ func TestStewardLiveBrowserHoldsOneOrigin(t *testing.T) {
 	})
 	origin := "http://127.0.0.1:" + servedPort
 
-	state := t.TempDir()
-	worktree := t.TempDir()
-	b := Browser{
-		Command:       config.DefaultBrowserCommand(),
-		Origin:        origin,
-		ScreenshotDir: filepath.Join(state, "shots"),
-		Viewports:     []string{"1280x800", "390x844"},
-		ConfigDir:     state,
-	}
-	if exe := os.Getenv("SC_BROWSER_EXECUTABLE"); exe != "" {
-		b.Command = append(b.Command, "--executable-path", exe)
-	}
-	require.NoError(t, os.MkdirAll(b.ScreenshotDir, 0o700))
-	argv, err := b.ServerCommand()
-	require.NoError(t, err)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // the command under test
-	cmd.Dir = worktree                                    // where the CLI would start it: the agent's worktree
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Stderr = io.Discard
-	stdin, err := cmd.StdinPipe()
-	require.NoError(t, err)
-	stdout, err := cmd.StdoutPipe()
-	require.NoError(t, err)
-	require.NoError(t, cmd.Start())
-	t.Cleanup(func() {
-		_ = stdin.Close()
-		done := make(chan struct{})
-		go func() { _ = cmd.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(15 * time.Second):
-		}
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	})
-
-	client := &stewardLiveClient{t: t, stdin: stdin, replies: make(chan map[string]any, 16)}
-	go func() {
-		defer close(client.replies)
-		sc := bufio.NewScanner(stdout)
-		sc.Buffer(make([]byte, 1<<20), 64<<20)
-		for sc.Scan() {
-			var msg map[string]any
-			if json.Unmarshal(sc.Bytes(), &msg) == nil {
-				client.replies <- msg
-			}
-		}
-	}()
-
-	// A client that advertises workspace roots, as Claude Code does: the
-	// server must not ask for them (--ignore-roots).
-	hello := client.request("initialize", map[string]any{
-		"protocolVersion": "2025-06-18",
-		"capabilities":    map[string]any{"roots": map[string]any{"listChanged": true}},
-		"clientInfo":      map[string]any{"name": "sc-live-test", "version": "0"},
-	})
-	require.Nil(t, hello["error"], "initialize: %v", hello["error"])
-	client.send(map[string]any{"method": "notifications/initialized"})
+	client, b, worktree := stewardLiveBrowser(t, origin)
+	state := b.ConfigDir
 
 	// The tool list is the one both claude.BrowserTools and
 	// claude.BrowserWithheldTools were classified from.
@@ -353,4 +367,132 @@ func TestStewardLiveBrowserHoldsOneOrigin(t *testing.T) {
 	text, failed = client.call("browser_snapshot", map[string]any{})
 	require.False(t, failed, text)
 	assert.Contains(t, text, `button "Press"`)
+}
+
+// stewardLiveControlsPage is a page with more controls than fit one screen:
+// six links, fourteen buttons in two rows, a form, a table, and one more
+// button far below the first viewport.
+const stewardLiveControlsPage = `<!doctype html><title>controls</title>
+<nav aria-label="Sections"><a href="/a1">Link 1</a> <a href="/a2">Link 2</a> <a href="/a3">Link 3</a>
+<a href="/a4">Link 4</a> <a href="/a5">Link 5</a> <a href="/a6">Link 6</a></nav>
+<main><h1>Controls</h1>
+<section aria-label="Reply actions">
+<div><button>Action 1</button><button>Action 2</button><button>Action 3</button><button>Action 4</button>
+<button>Action 5</button><button>Action 6</button><button>Action 7</button></div>
+<div><button>Action 8</button><button>Action 9</button><button>Action 10</button><button>Action 11</button>
+<button>Action 12</button><button>Action 13</button><button>Action 14</button></div>
+</section>
+<form><label>Name <input name="name"></label> <label>Email <input name="email" type="email"></label>
+<label>Plan <select name="plan"><option>Free</option><option>Paid</option></select></label></form>
+<table><thead><tr><th>Task</th><th>Status</th></tr></thead>
+<tbody><tr><td>First task</td><td>Open</td></tr><tr><td>Second task</td><td>Done</td></tr><tr><td>Third task</td><td>Open</td></tr></tbody></table>
+<div style="height:4000px"></div>
+<button>Below the fold</button>
+</main>`
+
+// stewardLiveDialogPage records in its title how each dialog was answered.
+const stewardLiveDialogPage = `<!doctype html><title>dialog</title><h1>Dialog</h1>
+<button id="del" onclick="document.title = confirm('Really delete?') ? 'accepted' : 'dismissed'">Delete</button>
+<button id="ask" onclick="document.title = 'said ' + prompt('Name?')">Rename</button>`
+
+// TestStewardLiveBrowserSnapshotsAndDialogs checks, against the real pinned
+// server started as a browse firing starts it, the two things an audit
+// leans on beyond navigation.
+//
+// With --snapshot-mode none an action's reply carries no snapshot, so the
+// steward counts a screen's controls from an explicit browser_snapshot. That
+// call must return the whole accessibility tree inline: every control on the
+// page, nested ones and ones below the first viewport included.
+//
+// And a JavaScript dialog must not end the session: while one is open the
+// snapshot and screenshot tools are refused, and browser_handle_dialog
+// dismisses or accepts it, after which they work again.
+//
+// Same requirements as TestStewardLiveBrowserHoldsOneOrigin.
+func TestStewardLiveBrowserSnapshotsAndDialogs(t *testing.T) {
+	if os.Getenv("SC_BROWSER_LIVE") == "" {
+		t.Skip("set SC_BROWSER_LIVE=1 to start the real browser server")
+	}
+	_, port := stewardLiveServe(t, "127.0.0.1:0", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/controls":
+			fmt.Fprint(w, stewardLiveControlsPage)
+		case "/dialog":
+			fmt.Fprint(w, stewardLiveDialogPage)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	origin := "http://127.0.0.1:" + port
+	client, b, _ := stewardLiveBrowser(t, origin)
+
+	// The whole tree, from one explicit call.
+	text, failed := client.call("browser_navigate", map[string]any{"url": origin + "/controls"})
+	require.False(t, failed, text)
+	assert.NotContains(t, text, "### Snapshot", "an action's reply carries no snapshot (--snapshot-mode none)")
+	assert.NotContains(t, text, `button "Action 1"`)
+
+	snapshot, failed := client.call("browser_snapshot", map[string]any{})
+	require.False(t, failed, snapshot)
+	t.Logf("browser_snapshot of the controls page:\n%s", snapshot)
+	assert.Contains(t, snapshot, "### Snapshot\n```yaml\n", "the snapshot is inline, not a link to a file")
+	assert.NotContains(t, snapshot, "[Snapshot](")
+	for i := 1; i <= 14; i++ {
+		assert.Contains(t, snapshot, fmt.Sprintf(`button "Action %d"`, i))
+	}
+	for i := 1; i <= 6; i++ {
+		assert.Contains(t, snapshot, fmt.Sprintf(`link "Link %d"`, i))
+	}
+	assert.Equal(t, 15, strings.Count(snapshot, `- button "`), "fourteen actions and the one below the fold:\n%s", snapshot)
+	assert.Equal(t, 6, strings.Count(snapshot, `- link "`))
+	for _, want := range []string{
+		`navigation "Sections"`, `heading "Controls" [level=1]`, `region "Reply actions"`,
+		`textbox "Name"`, `textbox "Email"`, `combobox "Plan"`, `option "Free"`, `option "Paid"`,
+		`columnheader "Task"`, `cell "Second task"`, `cell "Done"`,
+		`button "Below the fold"`,
+	} {
+		assert.Contains(t, snapshot, want, "the explicit snapshot is missing part of the page")
+	}
+	files, err := os.ReadDir(b.ScreenshotDir)
+	require.NoError(t, err)
+	for _, f := range files {
+		assert.NotEqual(t, ".yml", filepath.Ext(f.Name()), "no snapshot file is written beside the screenshots")
+	}
+
+	// Bounding boxes are there to be asked for: targets can be measured.
+	boxes, failed := client.call("browser_snapshot", map[string]any{"boxes": true})
+	require.False(t, failed, boxes)
+	assert.Regexp(t, `button "Action 1" \[ref=\w+\] \[box=\d+,\d+,\d+,\d+\]|button "Action 1".*\[box=`, boxes)
+
+	// A dialog: open, refused tools, dismissed, working again; then accepted.
+	text, failed = client.call("browser_navigate", map[string]any{"url": origin + "/dialog"})
+	require.False(t, failed, text)
+	text, _ = client.call("browser_click", map[string]any{"element": "Delete button", "target": "#del"})
+	assert.Contains(t, text, `"confirm" dialog with message "Really delete?"`)
+	assert.Contains(t, text, "browser_handle_dialog")
+	text, failed = client.call("browser_snapshot", map[string]any{})
+	assert.True(t, failed, "a snapshot is refused while the dialog is open: %s", text)
+	assert.Contains(t, text, "does not handle the modal state")
+	text, failed = client.call("browser_take_screenshot", map[string]any{"filename": "blocked.png"})
+	assert.True(t, failed, "a screenshot is refused while the dialog is open: %s", text)
+
+	text, failed = client.call("browser_handle_dialog", map[string]any{"accept": false})
+	require.False(t, failed, text)
+	assert.Contains(t, text, "Page Title: dismissed")
+	text, failed = client.call("browser_snapshot", map[string]any{})
+	require.False(t, failed, "the session goes on once the dialog is answered: %s", text)
+	assert.Contains(t, text, `button "Delete"`)
+
+	_, _ = client.call("browser_click", map[string]any{"element": "Delete button", "target": "#del"})
+	text, failed = client.call("browser_handle_dialog", map[string]any{"accept": true})
+	require.False(t, failed, text)
+	assert.Contains(t, text, "Page Title: accepted")
+
+	_, _ = client.call("browser_click", map[string]any{"element": "Rename button", "target": "#ask"})
+	text, failed = client.call("browser_handle_dialog", map[string]any{"accept": true, "promptText": "tracker"})
+	require.False(t, failed, text)
+	assert.Contains(t, text, "Page Title: said tracker")
+	text, failed = client.call("browser_take_screenshot", map[string]any{"filename": "02-dialog-1280x800.png"})
+	require.False(t, failed, text)
+	assert.FileExists(t, filepath.Join(b.ScreenshotDir, "02-dialog-1280x800.png"))
 }

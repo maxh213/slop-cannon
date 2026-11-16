@@ -28,7 +28,7 @@ import (
 // port where nothing listens, and the init line is printed before the first
 // request. What it proves is that this release of the CLI takes the flags,
 // reads the config file, starts the pinned browser server, uses no other MCP
-// server, and offers the twelve allowed browser tools and none of the
+// server, and offers the thirteen allowed browser tools and none of the
 // withheld ones, no file-editing tool and no web tool.
 //
 // It needs the CLI, npx and, once, the network to fetch the pinned package.
