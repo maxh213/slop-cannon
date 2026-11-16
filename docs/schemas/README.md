@@ -8,7 +8,7 @@ The files here are **generated copies** of the schemas embedded in the `sc`
 binary at `internal/agents/schemas/`. A test fails when they drift;
 `make update-golden` refreshes them. Edit the embedded originals, never these.
 
-## The six messages
+## The seven messages
 
 There is one schema per structured message type (D-06, D-25). The file name
 without `.schema.json` is both the contract name the prompt refers to and the
@@ -23,6 +23,7 @@ bead comment.
 | `response` | [response.schema.json](response.schema.json) | engineer, answering feedback items | the originating testers, then the product owner |
 | `arbitration` | [arbitration.schema.json](arbitration.schema.json) | product owner, on a disputed item | engineer and tester; the ruling is binding (D-08) |
 | `escalation` | [escalation.schema.json](escalation.schema.json) | product owner, when a bead runs out of review rounds | the orchestrator, and a human for `block` |
+| `ux_audit` | [ux_audit.schema.json](ux_audit.schema.json) | UX steward, after walking the running product | the orchestrator, which checks it and files its beads under the run epic |
 
 ## Conventions
 
@@ -75,6 +76,8 @@ in this documentation and as test fixtures.
 | [escalation-approve-with-notes.json](examples/valid/escalation-approve-with-notes.json) | shipping with what is left recorded |
 | [escalation-narrow-scope.json](examples/valid/escalation-narrow-scope.json) | replacing the acceptance criteria |
 | [escalation-block.json](examples/valid/escalation-block.json) | handing the bead to a human |
+| [ux_audit-two-beads.json](examples/valid/ux_audit-two-beads.json) | three screens, two findings, two beads with what they preserve, and the placement rules |
+| [ux_audit-nothing-to-fix.json](examples/valid/ux_audit-nothing-to-fix.json) | a clear screen: no findings and no beads is a real answer |
 
 `examples/invalid/` holds documents that must be rejected. Each has a
 `.expected` file with the exact error the validator produces, so the error text
@@ -97,6 +100,11 @@ itself is reviewed and cannot silently become unreadable.
 | [arbitration-compromise-without-instruction.json](examples/invalid/arbitration-compromise-without-instruction.json) | a compromise nobody can act on |
 | [escalation-block-without-summary.json](examples/invalid/escalation-block-without-summary.json) | blocking without telling the human why |
 | [escalation-narrow-scope-without-acceptance.json](examples/invalid/escalation-narrow-scope-without-acceptance.json) | narrowing scope without new criteria |
+| [ux_audit-no-screens.json](examples/invalid/ux_audit-no-screens.json) | an audit that looked at nothing |
+| [ux_audit-bead-without-preserves.json](examples/invalid/ux_audit-bead-without-preserves.json) | a bead that does not say what stays reachable |
+| [ux_audit-unknown-principle.json](examples/invalid/ux_audit-unknown-principle.json) | a finding that names no principle of the thirteen |
+| [ux_audit-screenshot-not-named-by-the-rule.json](examples/invalid/ux_audit-screenshot-not-named-by-the-rule.json) | a screenshot name without its step, screen and viewport |
+| [ux_audit-acceptance-not-a-list.json](examples/invalid/ux_audit-acceptance-not-a-list.json) | acceptance criteria as one string: an audit bead lists them |
 
 ## Using them from Go
 

@@ -983,6 +983,8 @@ var tsExempt = map[string]string{
 	"agents.ErrInvalidPlanRequest":        "same: the planning request is built by sc",
 	"agents.ErrIncompleteRuling":          "same: the arbitration request is built by sc",
 	"agents.ErrUnknownMessageType":        "a schema lookup for a type that does not exist: a programming error",
+	"agents.ErrInvalidAuditRequest":       "same: the UX steward's audit request is built by sc",
+	"agents.ErrAuditRejected":             "the sentinel every rule a steward's audit is checked against wraps; a user reads the rules inside the documented `the UX steward's audit was rejected and nothing was filed` warning",
 	"beads.ErrNoJSON":                     "internal decoding step; callers report the bd error around it",
 	"beads.ErrNoMessage":                  "control flow: a bd comment that is not one of sc's structured messages",
 	"beads.ErrBadMessage":                 "control flow: the same comment when it is malformed; the run logs and skips it",
@@ -1019,6 +1021,8 @@ var tsExempt = map[string]string{
 	"orchestrator.ErrNoPRReviewBead":      "control flow: the review bead was settled while the firing waited",
 	"orchestrator.ErrNoPRCheckout":        "assembly invariant: the reviewer is always built with a checkout",
 	"orchestrator.ErrNoFeedbackContext":   "control flow: no prompt context for a bead the loop dropped",
+	"orchestrator.ErrNotAnAuditDemand":    "routing guard between the UX steward's audit loop and the other firers",
+	"orchestrator.ErrAuditIncomplete":     "assembly invariant: an audit is always built with its copier, server, runner and applier",
 }
 
 // tsExemptMessages are the messages of tsMessagePackages that the page does
@@ -1050,6 +1054,15 @@ var tsExemptMessages = map[string]string{
 
 	// sc demo.
 	"…; set it under [steward] in …": "decorates the documented `sc demo needs steward.serve_command` with the file the key belongs in",
+
+	// sc audit.
+	"…; set them under [steward] in …":                  "decorates the documented `sc audit needs steward.serve_command and at least one steward.flows file` with the file the keys belong in",
+	"rules: …":                                          "names the key whose file could not be read after the configuration was loaded; the wrapped error is the prompt-file error, documented on its own row",
+	"vibes: …":                                          "the same, for a vibes file",
+	"steward.flows: …":                                  "the same, for a flows file; `sc audit` checks every flows file before it starts, so this is a file that went away in between",
+	"steward.principles: …":                             "the same, for a principles file",
+	"writing the audit's report into …: …":              "names the step after the audit was made; the message is the OS error's",
+	"installing the read-only bd shim for the audit: …": "names the step and hands on the shim's own error, whose words are what a user reads",
 }
 
 // tsSentinel is one Err… = errors.New("…") declaration found in the source.

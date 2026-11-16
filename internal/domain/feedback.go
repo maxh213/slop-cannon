@@ -403,10 +403,14 @@ const (
 	// MessageEscalation wraps an Escalation. Not in the D-06 list; see the
 	// deviation note on MessageType.
 	MessageEscalation MessageType = "escalation"
+	// MessageUXAudit wraps a UXAudit: the UX steward's report on one walk
+	// through the running product.
+	MessageUXAudit MessageType = "ux_audit"
 )
 
 var messageTypeEnum = enum[MessageType]{kind: "message type", values: []MessageType{
 	MessagePlan, MessageImplReport, MessageVerdict, MessageResponse, MessageArbitration, MessageEscalation,
+	MessageUXAudit,
 }}
 
 // MessageTypes returns every valid MessageType in declaration order.

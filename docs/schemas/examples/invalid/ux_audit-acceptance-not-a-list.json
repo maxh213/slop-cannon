@@ -1,0 +1,126 @@
+{
+  "commit": "3f2c9a1b7d0e",
+  "summary": "Walked the three journeys at both viewports. The chat reply and the object page are overloaded; the settings page is clear.",
+  "screens": [
+    {
+      "id": "chat-reply",
+      "title": "Chat",
+      "flow": "Act on a reply",
+      "url": "/chat.html",
+      "purpose": "Read the reply and act on it.",
+      "visible_actions": 14,
+      "assessment": "overloaded",
+      "screenshots": [
+        "01-chat-reply-1280x800.png",
+        "02-chat-reply-390x844.png"
+      ]
+    },
+    {
+      "id": "object-table",
+      "title": "Quarterly figures",
+      "flow": "Read the table full page",
+      "url": "/object.html",
+      "purpose": "Read the table.",
+      "visible_actions": 12,
+      "assessment": "overloaded",
+      "screenshots": [
+        "03-object-table-1280x800.png",
+        "04-object-table-390x844.png"
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Settings",
+      "flow": "Change a setting",
+      "url": "/clear.html",
+      "purpose": "Change one setting and save it.",
+      "visible_actions": 1,
+      "assessment": "clear",
+      "screenshots": [
+        "05-settings-1280x800.png",
+        "06-settings-390x844.png"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "screen": "chat-reply",
+      "principle": "choice_overload",
+      "severity": "major",
+      "evidence": "12 text actions in two rows under every reply, and the row wraps to three lines at 390 px.",
+      "screenshots": [
+        "01-chat-reply-1280x800.png",
+        "02-chat-reply-390x844.png"
+      ]
+    },
+    {
+      "id": "F2",
+      "screen": "object-table",
+      "principle": "content_first",
+      "severity": "major",
+      "evidence": "The table starts at 865 px: a version line, a source link, eight buttons, a sharing notice and the version list come first.",
+      "screenshots": [
+        "03-object-table-1280x800.png"
+      ]
+    }
+  ],
+  "beads": [
+    {
+      "key": "reply-actions",
+      "title": "Group the actions under a reply into three menus",
+      "description": "The actions are rendered by one component, chat.html's .actions block. Keep Copy and Open visible, gather the tone variations into Rewrite and the verification actions into Check, and put the rest under More.",
+      "acceptance": [
+        "A reply shows at most four controls before a menu is opened",
+        "The row fits one line at 390 px"
+      ],
+      "type": "task",
+      "priority": 1,
+      "size": "m",
+      "findings": [
+        "F1"
+      ],
+      "preserves": [
+        {
+          "capability": "Translate a reply",
+          "now": "a link under every reply",
+          "after": "in the More menu under every reply"
+        },
+        {
+          "capability": "Make a reply shorter",
+          "now": "a link under every reply",
+          "after": "in the Rewrite menu under every reply"
+        }
+      ]
+    },
+    {
+      "key": "object-header",
+      "title": "Start the table in the first viewport",
+      "acceptance": "The table's first row is visible",
+      "size": "m",
+      "deps": [
+        "reply-actions"
+      ],
+      "findings": [
+        "F2"
+      ],
+      "preserves": [
+        {
+          "capability": "Delete the object",
+          "now": "a button above the table",
+          "after": "in the More menu of the toolbar"
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "surface": "Actions under a chat message",
+      "rule": "At most four controls visible. A new action goes into Rewrite, Check or More, never into the row."
+    },
+    {
+      "surface": "Object page header",
+      "rule": "A title, one primary action and a compact toolbar. Management goes into More; sharing and versions go into the side panel."
+    }
+  ]
+}

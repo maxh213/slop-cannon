@@ -567,6 +567,8 @@ func formatEvent(ev events.Event) string {
 		return fmt.Sprintf("plan from %s: %d beads under %s", e.Agent, len(e.Plan.Beads), orDash(string(e.Epic)))
 	case events.PlanReviewed:
 		return strings.TrimSpace(fmt.Sprintf("plan review %s: %s %s %s", e.Planner, e.Candidate, e.Decision, e.Canonical))
+	case events.UXAuditFinished:
+		return uxAuditLine(e)
 	case events.BeadCreated:
 		return fmt.Sprintf("bead %s created %q [%s]", e.Bead.ID, e.Bead.Title, e.Bead.State)
 	case events.BeadUpdated:

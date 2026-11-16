@@ -76,6 +76,7 @@ func redactEvents() []events.Event {
 		events.PROpened{Meta: redactMeta(), Bead: "sc-1", Number: 7,
 			URL: "https://x.test/pr?token=" + redactSecret, Branch: redactSecret, Base: redactSecret},
 		events.Merged{Meta: redactMeta(), Bead: "sc-1", SHA: "abc1234", Branch: redactSecret},
+		events.UXAuditFinished{Meta: redactMeta(), Audit: 1, Agent: "steward-audit-1", Outcome: events.UXAuditFailed, Err: redactSecret},
 		events.Warning{Meta: redactMeta(), Source: redactSecret, Message: redactSecret, Err: redactSecret},
 		events.Error{Meta: redactMeta(), Source: redactSecret, Message: redactSecret, Err: redactSecret},
 	}

@@ -55,6 +55,8 @@ func sampleEvents() []Event {
 				{Key: "b", Title: "Docs", Acceptance: "README", Priority: 3, Size: domain.SizeS, Deps: []string{"a"}},
 			}},
 			Created: map[string]domain.BeadID{"a": "sc-1a2b", "b": "sc-2c3d"}, Contributors: []domain.AgentID{"po-1", "po-2"}},
+		UXAuditFinished{Meta: m, Audit: 2, Agent: "steward-audit-2", Outcome: UXAuditFiled, Commit: "3f2c9a1b7d0e",
+			Screens: 3, Findings: 2, Beads: 2},
 		PlanReviewed{Meta: m, Round: 1, Planner: "po-2", Candidate: "p2:docs", Decision: domain.PlanReviewDuplicate,
 			Canonical: "p1:docs", Provenance: domain.PlanProvenanceDeterministic},
 		BeadCreated{Meta: m, Bead: bead},

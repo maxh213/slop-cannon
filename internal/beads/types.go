@@ -39,6 +39,9 @@ const (
 	// MetaTimeout is the longer agent session limit the PO gave the bead
 	// in its plan (a Go duration such as "10h").
 	MetaTimeout = "sc_timeout"
+	// MetaAudit is the number of the UX audit that filed the bead, on the
+	// beads the UX steward proposes.
+	MetaAudit = "sc_audit"
 )
 
 // StatusCustomKey is the bd config key holding the custom statuses (D-07).

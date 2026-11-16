@@ -2023,7 +2023,7 @@ func TestSchedulerClaimModes(t *testing.T) {
 // TestDemandKinds pins the vocabulary and the priority order.
 func TestDemandKinds(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, []DemandKind{DemandArbitrate, DemandReview, DemandImplement, DemandPlan}, DemandKinds())
+	assert.Equal(t, []DemandKind{DemandArbitrate, DemandReview, DemandImplement, DemandPlan, DemandAudit}, DemandKinds())
 	for i, k := range DemandKinds() {
 		assert.True(t, k.Valid(), k)
 		assert.Equal(t, i, k.Priority(), k)
@@ -2039,11 +2039,13 @@ func TestDemandKinds(t *testing.T) {
 	assert.Equal(t, domain.RolePO, DemandPlan.Role())
 	assert.Equal(t, domain.RoleEngineer, DemandImplement.Role())
 	assert.Equal(t, domain.RoleTester, DemandReview.Role())
+	assert.Equal(t, domain.RoleSteward, DemandAudit.Role())
 
 	assert.Equal(t, events.TaskArbitrate, DemandArbitrate.Task())
 	assert.Equal(t, events.TaskReview, DemandReview.Task())
 	assert.Equal(t, events.TaskImplement, DemandImplement.Task())
 	assert.Equal(t, events.TaskPlan, DemandPlan.Task())
+	assert.Equal(t, events.TaskAudit, DemandAudit.Task())
 
 	d := Demand{Kind: DemandImplement, Task: events.TaskResolveConflict}
 	assert.Equal(t, events.TaskResolveConflict, d.FiringTask())

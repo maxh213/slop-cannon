@@ -13,8 +13,8 @@ import (
 
 func TestKindsAreUniqueSnakeCaseAndRegistered(t *testing.T) {
 	kinds := Kinds()
-	if len(kinds) != 23 {
-		t.Fatalf("expected 23 registered kinds, got %d: %v", len(kinds), kinds)
+	if len(kinds) != 24 {
+		t.Fatalf("expected 24 registered kinds, got %d: %v", len(kinds), kinds)
 	}
 	seen := map[Kind]bool{}
 	for _, k := range kinds {

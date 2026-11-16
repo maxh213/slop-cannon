@@ -199,6 +199,11 @@ func ParseEscalation(output string) (domain.Escalation, structured.Parsed, error
 	return parseInto[domain.Escalation](domain.MessageEscalation, output)
 }
 
+// ParseUXAudit reads a `ux_audit` result out of an agent's output.
+func ParseUXAudit(output string) (domain.UXAudit, structured.Parsed, error) {
+	return parseInto[domain.UXAudit](domain.MessageUXAudit, output)
+}
+
 // parseInto is the shared body of the typed Parse helpers.
 func parseInto[T any](t domain.MessageType, output string) (T, structured.Parsed, error) {
 	var zero T
@@ -230,6 +235,8 @@ func decodePayload(t domain.MessageType, raw json.RawMessage) (any, error) {
 		return unmarshal[domain.Arbitration](t, raw)
 	case domain.MessageEscalation:
 		return unmarshal[domain.Escalation](t, raw)
+	case domain.MessageUXAudit:
+		return unmarshal[domain.UXAudit](t, raw)
 	default:
 		return nil, fmt.Errorf("%w %q", ErrUnknownMessageType, string(t))
 	}

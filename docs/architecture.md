@@ -555,12 +555,18 @@ When slots free up, demands are served in this order:
 | 2 | `review` | tester | `review` |
 | 3 | `implement` | engineer | `implement` |
 | 4 | `plan` | po | `plan` |
+| 5 | `audit` | steward | `audit` |
 
 <!-- END GENERATED: d05-priority -->
 
 `arbitrate` comes first because a held item blocks a whole thread;
 `review` beats `implement` because a bead in review is nearly done; and
-`plan` is last, because planning is what makes more work.
+`plan` is last of the run's own work, because planning is what makes more
+work. `audit`, the UX steward walking the running app (autopilot only, and
+only with `[steward]` enabled), comes after everything: it runs one at a
+time and spends a tester's slot, so the allocation above is unchanged and it
+never takes the run over ammo. Its firing is background work: the planner's
+replan guards do not count it as progress on a plan.
 
 ## Bead states (D-07)
 

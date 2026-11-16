@@ -87,6 +87,14 @@ const (
 // configuration's own words.
 const tsWrapBrowser = "the browser settings of a browse firing are assembled by sc from a port and directories it chose and from configuration it has already validated; reaching this is a bug in sc"
 
+// tsWrapAudit is for one of the rules sc checks a UX steward's audit
+// against. The firing is retried with the line quoted back to the steward,
+// and an audit is rejected only when every attempt breaks a rule; a user
+// then reads the rules inside the documented `the UX steward's audit was
+// rejected and nothing was filed` warning (or `sc audit`'s `no audit was
+// produced`), whose rows say what to do.
+const tsWrapAudit = "a rule sc checks the steward's audit against: the firing is retried with this line quoted back, and a user reads it only inside the documented `the UX steward's audit was rejected and nothing was filed` warning or `no audit was produced`"
+
 // tsWrappedExempt is one entry per message of tsWrappedPackages that
 // docs/troubleshooting.md deliberately does not document, keyed by the text
 // the code builds (with "…" wherever a verb interpolates something that is
@@ -590,6 +598,27 @@ var tsWrappedExempt = map[string]string{
 	"exit status …":                                                         "the same, for a command that failed",
 	"killed by a signal":                                                    "the same, for a command something else killed",
 	"stopped: …":                                                            "the same, for a command sc stopped while it waited; the wrapped cause says why",
+
+	// The UX steward's audit (agents.ValidateAudit, orchestrator.RunAudit
+	// and the run's audit loop). The rules a report is checked against are
+	// read by the steward first; a user reads them inside a documented
+	// warning, `the UX steward's audit was rejected and nothing was filed`,
+	// or after `sc audit`'s documented `no audit was produced`.
+	"two screens are called …; every screen needs its own id":      tsWrapAudit,
+	"two findings are called …; every finding needs its own id":    tsWrapAudit,
+	"finding … names screen …, which is not in screens":            tsWrapAudit,
+	"the audit proposes …, the limit is …: keep the most valuable": tsWrapAudit,
+	"bead … names finding …, which is not in findings":             tsWrapAudit,
+	"screenshot … is not a plain file name":                        tsWrapAudit,
+	"screenshot … is an empty file: take it again":                 tsWrapAudit,
+	"… (audit … of run …)":                                         tsWrapDetail,
+	"agents: filing the beads of audit … for run …: …":             tsWrapStep,
+	"… after …: …":          "decorates the documented `the audit did not finish in time (steward.audit_timeout)` with the limit and the session's own error",
+	"steward.flows: …":      tsWrapStep,
+	"steward.principles: …": tsWrapStep,
+	"rules: …":              tsWrapStep,
+	"vibes: …":              tsWrapStep,
+	"installing the read-only bd shim in …: …": tsWrapStep,
 }
 
 // tsWrappedUndocumented returns every message the wrapped packages build

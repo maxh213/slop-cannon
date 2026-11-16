@@ -87,6 +87,9 @@ func (m Message) Arbitration() (domain.Arbitration, bool) {
 	return v, ok
 }
 
+// UXAudit returns the payload of a ux_audit message.
+func (m Message) UXAudit() (domain.UXAudit, bool) { v, ok := m.Payload.(domain.UXAudit); return v, ok }
+
 // Escalation returns the payload of an escalation message.
 func (m Message) Escalation() (domain.Escalation, bool) {
 	v, ok := m.Payload.(domain.Escalation)
@@ -170,6 +173,10 @@ func normalisePayload(msg any) (domain.MessageType, any, error) {
 		return domain.MessageEscalation, v, nil
 	case *domain.Escalation:
 		return domain.MessageEscalation, *v, nil
+	case domain.UXAudit:
+		return domain.MessageUXAudit, v, nil
+	case *domain.UXAudit:
+		return domain.MessageUXAudit, *v, nil
 	default:
 		return "", nil, fmt.Errorf("%w: %T", ErrUnsupportedPayload, msg)
 	}
@@ -309,6 +316,10 @@ func Headline(t domain.MessageType, payload any) string {
 			s += " - " + line
 		}
 		return s
+	case domain.UXAudit:
+		return fmt.Sprintf("UX audit: %d screen%s, %d finding%s, %d bead%s",
+			len(v.Screens), plural(len(v.Screens)), len(v.Findings), plural(len(v.Findings)),
+			len(v.Beads), plural(len(v.Beads)))
 	default:
 		return string(t)
 	}
@@ -445,6 +456,9 @@ func decodePayload(t domain.MessageType, block json.RawMessage) (any, error) {
 		return v, json.Unmarshal(block, &v)
 	case domain.MessageEscalation:
 		var v domain.Escalation
+		return v, json.Unmarshal(block, &v)
+	case domain.MessageUXAudit:
+		var v domain.UXAudit
 		return v, json.Unmarshal(block, &v)
 	default:
 		return nil, fmt.Errorf("%w: message type %q", domain.ErrUnknownValue, string(t))

@@ -235,7 +235,7 @@ func TestFailKinds(t *testing.T) {
 	assert.Equal(t, time.Minute, e.RetryAfter)
 	assert.ErrorIs(t, e, cartridge.ErrRateLimited)
 
-	assert.Len(t, StepKinds(), 9)
+	assert.Len(t, StepKinds(), 10)
 	for _, k := range StepKinds() {
 		assert.True(t, k.Valid(), k)
 		assert.Equal(t, string(k), k.String())

@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sc://schemas/ux_audit.schema.json",
+  "title": "ux_audit",
+  "description": "What the UX steward reports after walking the running product: the screens it looked at, what is wrong with them, the beads it proposes and the placement rules that follow.",
+  "type": "object",
+  "required": [
+    "commit",
+    "summary",
+    "screens",
+    "findings",
+    "beads",
+    "rules"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "type": "string",
+      "description": "Omit this. The orchestrator stamps it when it stores the message.",
+      "const": "ux_audit"
+    },
+    "commit": {
+      "type": "string",
+      "description": "The git sha of the commit you audited: the one your working directory is checked out at.",
+      "pattern": "^[0-9a-fA-F]{7,40}$"
+    },
+    "summary": {
+      "type": "string",
+      "description": "The audit in a few sentences: what you walked and what stands out.",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "screens": {
+      "type": "array",
+      "description": "Every screen you looked at.",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/screen"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "description": "What is wrong, one entry per problem. Empty when every screen is clear.",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "beads": {
+      "type": "array",
+      "description": "The changes you propose, most valuable first. Empty when nothing is overloaded.",
+      "items": {
+        "$ref": "#/$defs/bead"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "description": "The complete replacement set of placement rules: one per surface you looked at.",
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    }
+  },
+  "$defs": {
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^\\s]+$",
+      "description": "A short key, unique within this audit, with no whitespace."
+    },
+    "screen_id": {
+      "type": "string",
+      "description": "Lower-case words joined by hyphens.",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "finding_id": {
+      "type": "string",
+      "description": "F followed by a number: F1, F2, ...",
+      "pattern": "^F[0-9]{1,3}$"
+    },
+    "screenshot": {
+      "type": "string",
+      "description": "A file you saved with the screenshot tool: <two-digit step>-<screen id>-<viewport>.png.",
+      "pattern": "^[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*-[0-9]{2,5}x[0-9]{2,5}\\.png$"
+    },
+    "screen": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "flow",
+        "url",
+        "purpose",
+        "visible_actions",
+        "assessment",
+        "screenshots"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/screen_id"
+        },
+        "title": {
+          "type": "string",
+          "description": "What a person would call the screen.",
+          "minLength": 1
+        },
+        "flow": {
+          "type": "string",
+          "description": "The journey of the flows files you reached it on.",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "description": "Its path on the served app, starting with /.",
+          "pattern": "^/"
+        },
+        "purpose": {
+          "type": "string",
+          "description": "One sentence: what a person comes to this screen to do.",
+          "minLength": 1
+        },
+        "visible_actions": {
+          "type": "integer",
+          "description": "The actions visible before any menu is opened, counted from the accessibility snapshot.",
+          "minimum": 0
+        },
+        "assessment": {
+          "type": "string",
+          "enum": [
+            "clear",
+            "busy",
+            "overloaded"
+          ]
+        },
+        "screenshots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/screenshot"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": [
+        "id",
+        "screen",
+        "principle",
+        "severity",
+        "evidence",
+        "screenshots"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/finding_id"
+        },
+        "screen": {
+          "$ref": "#/$defs/screen_id"
+        },
+        "principle": {
+          "type": "string",
+          "description": "The principle the finding relies on.",
+          "enum": [
+            "purpose",
+            "choice_overload",
+            "progressive_disclosure",
+            "hierarchy",
+            "grouping",
+            "placement",
+            "content_first",
+            "consistency",
+            "conservation_of_complexity",
+            "minimalism",
+            "targets_and_touch",
+            "accessibility",
+            "empty_states"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "major",
+            "minor"
+          ]
+        },
+        "evidence": {
+          "type": "string",
+          "description": "What you saw, with the counts.",
+          "minLength": 1
+        },
+        "screenshots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/screenshot"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "bead": {
+      "type": "object",
+      "required": [
+        "key",
+        "title",
+        "acceptance",
+        "findings",
+        "preserves"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "description": "What to change and which code renders it."
+        },
+        "acceptance": {
+          "type": "array",
+          "description": "How a reviewer will know it is done, one criterion per entry.",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "task",
+            "bug",
+            "feature",
+            "chore"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "default": 2
+        },
+        "size": {
+          "type": "string",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ]
+        },
+        "deps": {
+          "type": "array",
+          "description": "Keys of other beads in this audit that must land first.",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "uniqueItems": true
+        },
+        "findings": {
+          "type": "array",
+          "description": "The findings this bead answers.",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/finding_id"
+          },
+          "uniqueItems": true
+        },
+        "preserves": {
+          "type": "array",
+          "description": "Every capability the change moves: where it is now and where it will be. Nothing may be removed.",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/preserve"
+          }
+        }
+      }
+    },
+    "preserve": {
+      "type": "object",
+      "required": [
+        "capability",
+        "now",
+        "after"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "type": "string",
+          "minLength": 1
+        },
+        "now": {
+          "type": "string",
+          "minLength": 1
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": [
+        "surface",
+        "rule"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "surface": {
+          "type": "string",
+          "description": "The screen or component the rule is about.",
+          "minLength": 1
+        },
+        "rule": {
+          "type": "string",
+          "description": "Where new controls go on it and what stays visible.",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

@@ -39,6 +39,7 @@ func TestRealContractsAreAppended(t *testing.T) {
 		domain.MessagePlan:        pxRequest(domain.RolePO, "", events.TaskPlan),
 		domain.MessageArbitration: pxRequest(domain.RolePO, "", events.TaskArbitrate),
 		domain.MessageEscalation:  pxRequest(domain.RolePO, "", events.TaskEscalate),
+		domain.MessageUXAudit:     pxRequest(domain.RoleSteward, "", events.TaskAudit),
 		domain.MessageImplReport:  pxRequest(domain.RoleEngineer, "", events.TaskImplement),
 		domain.MessageResponse:    pxRequest(domain.RoleEngineer, "", events.TaskAddressFeedback),
 		domain.MessageVerdict:     pxRequest(domain.RoleTester, domain.LensQA, events.TaskReview),

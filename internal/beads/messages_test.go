@@ -34,6 +34,24 @@ func messagesPayloads() map[domain.MessageType]any {
 		},
 		domain.MessageArbitration: domain.Arbitration{ItemID: "qa-r2-2", Ruling: domain.RulingUpholdEngineer, Rationale: "taste"},
 		domain.MessageEscalation:  domain.Escalation{Outcome: domain.EscalationNarrowScope, NewAcceptance: "TestMean passes", Summary: "drop the Max half"},
+		domain.MessageUXAudit: domain.UXAudit{
+			Commit: "3f2c9a1b7d0e", Summary: "The chat reply is overloaded.",
+			Screens: []domain.UXScreen{{
+				ID: "chat-reply", Title: "Chat", Flow: "Act on a reply", URL: "/chat.html",
+				Purpose: "Read the reply and act on it.", VisibleActions: 14, Assessment: domain.UXOverloaded,
+				Screenshots: []string{"01-chat-reply-1280x800.png"},
+			}},
+			Findings: []domain.UXFinding{{
+				ID: "F1", Screen: "chat-reply", Principle: domain.UXPrincipleChoiceOverload, Severity: domain.UXMajor,
+				Evidence: "12 actions under every reply.", Screenshots: []string{"01-chat-reply-1280x800.png"},
+			}},
+			Beads: []domain.UXAuditBead{{
+				Key: "reply-menus", Title: "Group the reply actions", Acceptance: []string{"At most four controls"},
+				Priority: domain.PriorityDefault, Findings: []string{"F1"},
+				Preserves: []domain.UXPreserve{{Capability: "Translate a reply", Now: "a link", After: "in the More menu"}},
+			}},
+			Rules: []domain.UXRule{{Surface: "Reply actions", Rule: "At most four controls visible."}},
+		},
 	}
 }
 

@@ -264,6 +264,8 @@ the steward is on; its rows are under
 | `the serve command must stay in the foreground` | `sc demo` was serving the app and its command ended by itself. | As above. |
 | `making a copy of` | `sc demo` could not make the throwaway copy of the default branch it serves. The rest is git's own reason. | Usually a stale worktree registration or a full disk: `git worktree prune` in the repository, then try again. |
 | `sc demo could not remove its copy of the default branch` | A warning after `sc demo` stopped: the throwaway copy it served, under the state directory, could not be removed. The warning names the directory. | Delete the directory, then `git worktree prune` in the repository. |
+| `sc audit needs steward.serve_command and at least one steward.flows file` | `sc audit` was run in a repository whose configuration does not say how to start the app or which journeys to walk. The steward does not have to be enabled for `sc audit`, but an audit is made of those two keys. | Set `serve_command` and `flows` under `[steward]` in the file the message names. `sc demo`, which needs only the serve command, is a quick way to check that the app starts. |
+| `no audit was produced` | `sc audit` ended without a report it could accept. The rest of the line says why: `the app did not come up` (the end of the serve command's output is printed above it), a report the steward broke a rule in on every attempt (the reasons are listed; see the `was never saved` and `there is no screenshot at viewport` rows under [Agents and their answers](#agents-and-their-answers)), the steward's session failing, or `the audit did not finish in time`. Nothing was filed, the app was stopped and the copy of the default branch removed. The prompt the steward was given is in `prompts/` of the audit's directory, `audits/<timestamp>/` under the repository's state directory. | Fix what the reason names and run `sc audit` again. |
 
 ## The bead tracker (`bd`)
 
@@ -435,6 +437,9 @@ whole files from an agent.
 | `beads, the limit is` | A producer has more beads than `max_beads_per_plan` allows, so it is refused and re-planned. Parallel rounds also have the combined cap above. | Nothing, usually: the next plan is smaller. Raise `max_beads_per_plan` in the config when the brief is genuinely large. |
 | `orchestrator: planning: the product owner could not produce a usable plan` | Brief mode gave up after the configured number of rejected or failed plans. | Rewrite the brief in smaller, concrete terms, or raise `limits.max_plan_rejections` and `limits.max_plan_failures`. |
 | `agents: prompt is over its token budget` | Even after dropping everything droppable, the assembled prompt exceeds the budget. | Split the bead, or trim the vibes and rules files: they are sent to every agent. |
+| `was never saved: take it with the screenshot tool` | The UX steward's audit named a screenshot that is not in the audit's `shots/` directory. `sc` checks every name against the files the browser saved, because a name with no file behind it is a screen the steward did not look at. `screenshot … is an empty file` and `screenshot … is older than this audit` are the same check. The firing is retried with the reason, and the audit is rejected only if every attempt breaks a rule. | Nothing, usually. If every audit says it, the browser cannot take screenshots at all: `sc doctor` checks the Chromium the browser server needs and prints the command that installs it. |
+| `there is no screenshot at viewport` | The steward's audit has no screenshot for one of the sizes in `steward.viewports`, so `sc` cannot tell that the screens were looked at in it. Retried like the row above. | Nothing, usually. If it repeats for one size, check that the app renders at it, or remove it from `steward.viewports`. |
+| `the audit did not finish in time (steward.audit_timeout)` | The steward's audit session ran longer than `steward.audit_timeout` and was stopped. The app it was looking at was stopped and the copy of the default branch removed. | Raise `steward.audit_timeout`, or shorten the journeys in the `steward.flows` files: each one is walked at every viewport. |
 | `is not allowed from an agent session` | An agent ran a git command the guard on its `PATH` refuses (P9-22). Agents work in their own worktree and commit there; `sc` pushes, opens the pull request and merges. The refused verbs are the ones that could move a branch outside that worktree — `push`, `pull`, `fetch`, `checkout`, `switch`, `clean`, `branch -D`, `config`, and anything git has grown since. | Nothing: it is working as intended, and the agent is told what it may run instead. You see it in `sc logs <bead-id>`, not on your own terminal. |
 | `git may only be run inside` | The same guard, from the other side: an agent left its worktree — `cd` into the repository, say — and ran git there, where the default branch is the one checked out. | As above. |
 | `agents: cartridge has no tool controls and the copied-worktree fallback is not implemented` | A cartridge that cannot restrict its own tools was selected, and the degrade that would contain it is not built (P5-06). | Keep that role on Claude, whose tool controls are native. Cursor has none (D-29), so its read-only firings run in a copy of the worktree, and a product owner fired without a worktree (planning, arbitration) cannot be copied. |
@@ -517,7 +522,8 @@ A warning is not an error: the run carries on. It is what `sc` says when
 something degraded — a bead abandoned, a plan dropped, a step skipped — and
 it reaches `sc.log`, `events.jsonl`, the TUI's log pane and `sc status`
 alike, tagged with the component that raised it (`planning`, `scheduler`,
-`delivery`, `gates`, `pr-review`, `supervisor`, `run`, `limits`, `rules`).
+`delivery`, `gates`, `pr-review`, `supervisor`, `run`, `limits`, `rules`,
+`steward`).
 Most of them need nothing from you; the ones that do are here.
 `TestTroubleshootingCoversEveryWarningTheRunRaises` holds this list to
 every warning the code can raise, so a new one is documented here or
@@ -553,6 +559,26 @@ exempted in the test with a written reason.
 |---|---|---|
 | `is out of credits and is retired for this run (D-18)` | That cartridge is dead for the rest of the run. When the last one goes, the run ends with exit code 3. | Add another cartridge and `sc cartridge --use` it, or wait for the quota window. |
 | `is rate limited; pausing it for` | The CLI reported a temporary limit, so `sc` is holding that cartridge for the time in the message. | Nothing, unless it repeats — then lower `ammo`. |
+
+### The UX steward's audits
+
+An autopilot run with the steward on audits the running app now and then
+(`steward.audit_every`, `steward.audit_min_interval`). An audit never fails
+the run: whatever happens to it, the app it served is stopped, its copy of
+the default branch is removed, and the run carries on. `sc status` shows the
+steward's line: the last audit, what the next one is waiting for and the
+last error.
+
+| Message | What happened | What to do |
+|---|---|---|
+| `the UX audit failed` | An audit ended without a report. The error says how far it got: `could not make a copy of the default branch to audit` (git's reason follows), `could not start the app to audit` (the serve command's reason follows, as for `sc demo`), or `the steward's session failed` (the cartridge failed, could not be handed a browser, or ran out of `steward.audit_timeout`). Nothing was filed. The next audit waits `steward.audit_min_interval`, doubled for each failure in a row up to 24 hours; the count and the time are in the message. A run stopping mid-audit is not a failure and earns no wait. | Read the error. `sc audit` makes one audit outside the run and prints the same reason, and `sc demo` checks the serve command on its own. For a cartridge that cannot be handed a browser, see `the UX steward is enabled, but its cartridge`. |
+| `the UX steward's audit was rejected and nothing was filed` | The steward reported on every attempt and `sc` refused each report: it named a screenshot that was never saved, left a viewport without one, cited a screen or finding it had not reported, proposed more than `steward.max_beads_per_audit` beads, or proposed beads a product owner's plan could not contain (a cycle, a duplicate of an open bead). The reasons are in the error. The wait before the next audit is the same as for a failed one. | Nothing at once. If it repeats, run `sc audit` to see the reasons outside the run; see the `was never saved` row under [Agents and their answers](#agents-and-their-answers). |
+| `could not remove the UX audit's copy of the default branch at` | After an audit, its throwaway worktree (`ux/audits/<n>/wt` under the run directory, or `audits/<timestamp>/wt` under the state directory for `sc audit`) could not be removed. A run's next audit tries again. | Delete the directory the warning names, then `git worktree prune` in the repository. |
+| `could not write the UX audit's report into` | The audit was accepted and its beads were filed, but `audit.json` and `audit.md` could not be written beside its screenshots. | Check the disk and the permissions on the run directory. The audit is also on the run epic as a comment. |
+| `could not record the UX audit on the run epic` | `bd` would not take the audit's comment on the run's epic. The beads were filed. | `sc doctor`. The report is in `audit.json` under `ux/audits/<n>/` in the run directory. |
+| `could not save the UX steward's state to` | `ux/state.json` in the repository's state directory could not be written, so the time and commit of the last audit, or a wait earned by failures, may not outlive this run. A later run may audit sooner than `steward.audit_min_interval`. | Check the permissions on the directory the message names. |
+| `could not read the UX steward's state; this repository is treated as never audited` | `ux/state.json` exists but could not be read or parsed. The run audits as if no audit had ever finished, which costs at most one audit too many. | Delete the file: the next accepted audit writes a new one. |
+| `could not list the run's beads to decide whether a UX audit is due` | `bd` failed while the audit loop counted the beads closed since the last audit and the steward's own open ones. No audit starts until a listing works; the same error is not reported twice in a row. | `sc doctor`. |
 
 ### The run and its shutdown
 

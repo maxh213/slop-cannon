@@ -91,6 +91,9 @@ func Redacted(ev Event, f TextFunc) Event {
 	case PlanProduced:
 		e.Plan = redactPlan(e.Plan, f)
 		return e
+	case UXAuditFinished:
+		e.Err = f(e.Err)
+		return e
 	case BeadCreated:
 		e.Bead = redactBead(e.Bead, f)
 		return e
@@ -213,6 +216,14 @@ func RedactMessage(msg any, f TextFunc) any {
 		return redactArbitration(v, f)
 	case []domain.Arbitration:
 		return redactSlice(v, func(a domain.Arbitration) domain.Arbitration { return redactArbitration(a, f) })
+	case domain.UXAudit:
+		return redactUXAudit(v, f)
+	case *domain.UXAudit:
+		if v == nil {
+			return v
+		}
+		out := redactUXAudit(*v, f)
+		return &out
 	case domain.Escalation:
 		return redactEscalation(v, f)
 	case *domain.Escalation:
@@ -303,4 +314,34 @@ func redactSlice[T any](in []T, fn func(T) T) []T {
 		out[i] = fn(v)
 	}
 	return out
+}
+
+// redactUXAudit rewrites the prose of a UX steward's report: what it read
+// off the product's screens and what it wrote about them. The ids, the
+// keys, the screenshot file names and the enumerated values are sc's
+// vocabulary and stay.
+func redactUXAudit(a domain.UXAudit, f TextFunc) domain.UXAudit {
+	a.Summary = f(a.Summary)
+	a.Screens = redactSlice(a.Screens, func(s domain.UXScreen) domain.UXScreen {
+		s.Title, s.Flow, s.URL, s.Purpose = f(s.Title), f(s.Flow), f(s.URL), f(s.Purpose)
+		return s
+	})
+	a.Findings = redactSlice(a.Findings, func(x domain.UXFinding) domain.UXFinding {
+		x.Evidence = f(x.Evidence)
+		return x
+	})
+	a.Beads = redactSlice(a.Beads, func(b domain.UXAuditBead) domain.UXAuditBead {
+		b.Title, b.Description = f(b.Title), f(b.Description)
+		b.Acceptance = redactSlice(b.Acceptance, func(s string) string { return f(s) })
+		b.Preserves = redactSlice(b.Preserves, func(p domain.UXPreserve) domain.UXPreserve {
+			p.Capability, p.Now, p.After = f(p.Capability), f(p.Now), f(p.After)
+			return p
+		})
+		return b
+	})
+	a.Rules = redactSlice(a.Rules, func(r domain.UXRule) domain.UXRule {
+		r.Surface, r.Rule = f(r.Surface), f(r.Rule)
+		return r
+	})
+	return a
 }

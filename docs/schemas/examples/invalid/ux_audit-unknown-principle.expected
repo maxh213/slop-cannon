@@ -1,0 +1,2 @@
+structured: result does not match schema (ux_audit): 1 violation(s)
+  - at '/findings/0/principle': value must be one of 'purpose', 'choice_overload', 'progressive_disclosure', 'hierarchy', 'grouping', 'placement', 'content_first', 'consistency', 'conservation_of_complexity', 'minimalism', 'targets_and_touch', 'accessibility', 'empty_states'

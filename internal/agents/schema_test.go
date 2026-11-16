@@ -399,6 +399,24 @@ func TestSchemaBeadCommentBlocksValidate(t *testing.T) {
 			Outcome: domain.EscalationApproveWithNotes,
 			Notes:   "Naming objection left open on purpose.",
 		},
+		domain.MessageUXAudit: domain.UXAudit{
+			Commit: "3f2c9a1b7d0e", Summary: "The chat reply is overloaded.",
+			Screens: []domain.UXScreen{{
+				ID: "chat-reply", Title: "Chat", Flow: "Act on a reply", URL: "/chat.html",
+				Purpose: "Read the reply and act on it.", VisibleActions: 14, Assessment: domain.UXOverloaded,
+				Screenshots: []string{"01-chat-reply-1280x800.png"},
+			}},
+			Findings: []domain.UXFinding{{
+				ID: "F1", Screen: "chat-reply", Principle: domain.UXPrincipleChoiceOverload, Severity: domain.UXMajor,
+				Evidence: "12 actions under every reply.", Screenshots: []string{"01-chat-reply-1280x800.png"},
+			}},
+			Beads: []domain.UXAuditBead{{
+				Key: "reply-menus", Title: "Group the reply actions", Acceptance: []string{"At most four controls"},
+				Priority: domain.PriorityDefault, Findings: []string{"F1"},
+				Preserves: []domain.UXPreserve{{Capability: "Translate a reply", Now: "a link", After: "in the More menu"}},
+			}},
+			Rules: []domain.UXRule{{Surface: "Reply actions", Rule: "At most four controls visible."}},
+		},
 	}
 	for _, mt := range domain.MessageTypes() {
 		payload, ok := payloads[mt]
@@ -495,6 +513,7 @@ func TestSchemaPropertiesMatchTheGoStructs(t *testing.T) {
 		domain.MessageResponse:    agents.ResponseSet{},
 		domain.MessageArbitration: domain.Arbitration{},
 		domain.MessageEscalation:  domain.Escalation{},
+		domain.MessageUXAudit:     domain.UXAudit{},
 	}
 	for _, mt := range domain.MessageTypes() {
 		t.Run(mt.String(), func(t *testing.T) {

@@ -2,7 +2,8 @@
 
 This directory holds the JSON Schema files (draft 2020-12) for every
 structured message an agent must end its reply with: `plan`, `impl_report`,
-`verdict`, `response`, `arbitration` and `escalation` (D-06, D-25).
+`verdict`, `response`, `arbitration`, `escalation` and `ux_audit` (D-06,
+D-25).
 
 ## Ownership
 
@@ -19,7 +20,7 @@ structured message an agent must end its reply with: `plan`, `impl_report`,
 - **P5-08** owns the role-aware `RunAgent` helper that composes
   `structured.Fire` with the per-role contract.
 
-All six files are here (P5-07). The structured package's own tests still use
+All seven files are here (P5-07; `ux_audit` is the UX steward's). The structured package's own tests still use
 their own fixtures under `internal/cartridge/structured/testdata/schemas`, so
 that package does not depend on this one.
 

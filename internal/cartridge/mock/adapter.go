@@ -421,6 +421,8 @@ func (s *session) step(st Step) bool {
 		s.remove(st)
 	case StepExec:
 		return s.exec(st)
+	case StepScreenshot:
+		s.screenshot(st)
 	case StepSleep:
 		// The delay was already waited.
 	case StepFail:
@@ -492,6 +494,35 @@ func (s *session) write(st Step) {
 		verb = "appended"
 	}
 	s.emit(cartridge.ToolResult(tool, id, fmt.Sprintf("%s %d bytes to %s", verb, len(st.Content), st.Path), false))
+}
+
+// mockPNG is what a screenshot step writes when it names no content: the
+// eight bytes every PNG starts with.
+const mockPNG = "\x89PNG\r\n\x1a\n"
+
+// screenshotTool is the tool a real browse session saves a screenshot with.
+const screenshotTool = "mcp__browser__browser_take_screenshot"
+
+func (s *session) screenshot(st Step) {
+	id := s.tool(screenshotTool, st.Path)
+	if !s.spec.ToolPolicy.AllowsBrowser() || s.spec.Browser == nil {
+		s.refuse(screenshotTool, id, "using a browser")
+		return
+	}
+	content := st.Content
+	if content == "" {
+		content = mockPNG
+	}
+	dir := s.spec.Browser.ScreenshotDir
+	err := os.MkdirAll(dir, 0o700)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, st.Path), []byte(content), 0o600)
+	}
+	if err != nil {
+		s.emit(cartridge.ToolResult(screenshotTool, id, err.Error(), true))
+		return
+	}
+	s.emit(cartridge.ToolResult(screenshotTool, id, "saved "+st.Path, false))
 }
 
 func (s *session) remove(st Step) {

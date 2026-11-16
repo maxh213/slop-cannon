@@ -25,7 +25,8 @@
 12:01:12 ✖ eng-sc-3-r1 (engineer, sc-3) failed: timeout (after 15m0s, exit -1, attempt 1, retrying): agent timeout after 15m
 12:01:15 ✖ error [supervisor] engineer timed out twice (bead sc-3, agent eng-sc-3-r1)
 12:01:18 § sc-3 round 1: PO po-1 escalation block — the docs bead needs a human
-12:01:21 ‖ run paused (cost_cap)
-12:01:24 ▸ run resumed (cost_cap raised)
-12:01:27 ■ run stopping (key)
-12:01:30 ◇ run finished: stopped after 4m0s (exit 0) — 1 bead delivered, 1 needs a human
+12:01:21 ◉ UX audit 1 filed 1 bead (3 screens, 2 findings)
+12:01:24 ‖ run paused (cost_cap)
+12:01:27 ▸ run resumed (cost_cap raised)
+12:01:30 ■ run stopping (key)
+12:01:33 ◇ run finished: stopped after 4m0s (exit 0) — 1 bead delivered, 1 needs a human

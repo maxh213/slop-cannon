@@ -34,6 +34,8 @@ const (
 	KindPlanProduced Kind = "plan_produced"
 	// KindPlanReviewed is a [PlanReviewed] event.
 	KindPlanReviewed Kind = "plan_reviewed"
+	// KindUXAuditFinished is a [UXAuditFinished] event.
+	KindUXAuditFinished Kind = "ux_audit_finished"
 	// KindBeadCreated is a [BeadCreated] event.
 	KindBeadCreated Kind = "bead_created"
 	// KindBeadUpdated is a [BeadUpdated] event.

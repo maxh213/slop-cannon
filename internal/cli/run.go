@@ -1371,13 +1371,45 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 	c.stop = append(c.stop, c.settleq.close)
 	c.pub.watch(c.settleq.push)
 
+	// The UX steward: one server for the copies of the app the run serves,
+	// so steward.max_servers bounds them together, and the audit loop. With
+	// the steward off none of it exists and the run is wired as it was (S8).
+	sources := []orchestrator.WorkSource{planner, orchestrator.ExceptHeld(deliverer, feedback), deliverer}
+	fire := orchestrator.PlanRouter(planner, sup)
+	var auditor *orchestrator.Auditor
+	if st := rc.Effective.Steward; st.Enabled {
+		apps := orchestrator.NewAppServer(orchestrator.ServeOptions{
+			Command: st.ServeCommand, ReadyPath: st.ReadyPath, Timeout: st.ServeTimeout.Duration(),
+			MaxServers: st.MaxServers, Filter: set.Filter, Logger: logger,
+		})
+		// No app outlives the run that started it, however the run ends.
+		c.stop = append(c.stop, apps.StopAll)
+		auditor, err = orchestrator.NewAuditor(orchestrator.AuditorOptions{
+			Config: rc,
+			Runner: orchestrator.SupervisorAuditRunner(sup, func(u cartridge.Usage) {
+				c.spend.Record(u)
+				budget.Record(u)
+			}),
+			Applier: client, Poster: client, Beads: cond.BeadSource(),
+			Serving: apps, Copier: orchestrator.GitAuditCopier(repo),
+			Filter: set.Filter, Rules: rules, Vibes: vibes,
+			ShimOptions: runShimOptions, Logger: logger,
+		})
+		if err != nil {
+			return nil, err
+		}
+		auditor.Attach(run)
+		sources = append(sources, auditor)
+		fire = orchestrator.AuditRouter(auditor, fire)
+	}
+
 	sched = orchestrator.NewScheduler(orchestrator.SchedulerOptions{
 		Allocation: rc.Allocation,
 		Planning:   cfg.POPlanners,
 		// The feedback loop is offered nothing on a bead the deliverer
 		// holds for a conflict round (P6-66).
-		Work:                budget.Work(prReviewSources(reviewer, planner, orchestrator.ExceptHeld(deliverer, feedback), deliverer)),
-		Fire:                orchestrator.PlanRouter(planner, sup),
+		Work:                budget.Work(prReviewSources(reviewer, sources...)),
+		Fire:                fire,
 		Claims:              client,
 		Stop:                budget.Stop(planner),
 		Tick:                runTickInterval,
@@ -1408,7 +1440,11 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 	// P9-06's counters ride with them, so `sc status` can say how much the
 	// rules gate refused and how many beads it is still holding.
 	c.vitals = func() orchestrator.RunVitals {
-		return orchestrator.Vitals(run.Now(), planner, poller, foreign).WithRules(gate)
+		v := orchestrator.Vitals(run.Now(), planner, poller, foreign).WithRules(gate)
+		if auditor != nil {
+			v = v.WithSteward(auditor)
+		}
+		return v
 	}
 	run.UseVitals(c.vitals)
 

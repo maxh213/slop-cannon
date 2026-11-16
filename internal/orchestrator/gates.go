@@ -1224,6 +1224,11 @@ type RunVitals struct {
 	// that never saw a violation of a rules file. It is folded in with
 	// [RunVitals.WithRules] and printed by [RunVitals.RulesLine].
 	Rules RulesGateStats `json:"rules,omitzero"`
+	// Steward is the UX steward's audit loop; nil for a run that makes no
+	// audits (the steward is off, or the run is not autopilot). It is
+	// folded in with [RunVitals.WithSteward] and printed by
+	// [RunVitals.StewardLine].
+	Steward *StewardStatus `json:"steward,omitempty"`
 }
 
 // Vitals snapshots the run's parts. Every argument is optional: a nil
@@ -1256,6 +1261,9 @@ func (v RunVitals) Lines() []string {
 		out = append(out, l)
 	}
 	if l := v.RulesLine(); l != "" {
+		out = append(out, l)
+	}
+	if l := v.StewardLine(); l != "" {
 		out = append(out, l)
 	}
 	return out

@@ -31,6 +31,7 @@ Examples:
 
 Available Commands:
   ammo        Set how many agents run at once (minimum 3, default 10)
+  audit       Run one UX audit of the running app and report it, filing nothing
   cartridge   Add, remove, list, or switch the LLM CLI subscriptions
   completion  Print a shell completion script (bash, zsh, or fish)
   config      Show, locate, or edit the configuration files

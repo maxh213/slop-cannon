@@ -406,11 +406,17 @@ func cmdCreateGraph(db *db, a cmdArgs, path string) int {
 		db.Issues = append(db.Issues, is)
 	}
 	for _, n := range plan.Nodes {
-		if n.ParentKey == "" {
+		is := db.find(ids[n.Key])
+		if is == nil {
 			continue
 		}
-		if is := db.find(ids[n.Key]); is != nil {
+		switch {
+		case n.ParentKey != "":
 			is.Parent = ids[n.ParentKey]
+		case n.ParentID != "":
+			// A plan that joins an epic bd already has (P3-18): the second
+			// plan of a run, and every bead the UX steward files.
+			is.Parent = n.ParentID
 		}
 	}
 	for _, e := range plan.Edges {

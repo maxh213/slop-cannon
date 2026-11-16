@@ -66,6 +66,7 @@ var redactKeeps = map[string]string{
 	"merged.SHA":                      "a commit sha git printed",
 	"response_received.Report.Commit": "the sha of the commit the engineer's report names",
 	"round_started.Commit":            "a commit sha git printed",
+	"ux_audit_finished.Commit":        "the sha of the commit sc checked out for the audit, which git printed",
 
 	// The run's own resolved configuration: the user's paths and the
 	// names of the cartridge, model and documents sc was pointed at. None

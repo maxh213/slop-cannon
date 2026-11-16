@@ -135,9 +135,17 @@ const (
 	// DemandPlan is the product owner producing a plan: at the start of a
 	// run and, in autopilot, whenever the ready queue empties (D-18).
 	DemandPlan DemandKind = "plan"
+	// DemandAudit is the UX steward walking the running product and
+	// proposing beads. It is the lowest priority of all, runs one at a time
+	// and spends a tester slot (the steward has no pool of its own, so the
+	// D-05 allocation is what it was). It is background work: a plan is not
+	// "being carried out" because an audit started, so an audit firing is
+	// left out of the two things the planning loop reads to decide when to
+	// plan again, [SchedulerStatus.Fired] and [SchedulerStatus.Quiet].
+	DemandAudit DemandKind = "audit"
 )
 
-var demandKinds = []DemandKind{DemandArbitrate, DemandReview, DemandImplement, DemandPlan}
+var demandKinds = []DemandKind{DemandArbitrate, DemandReview, DemandImplement, DemandPlan, DemandAudit}
 
 // DemandKinds returns every kind in priority order.
 func DemandKinds() []DemandKind { return append([]DemandKind(nil), demandKinds...) }
@@ -175,9 +183,26 @@ func (k DemandKind) Role() domain.Role {
 		return domain.RoleTester
 	case DemandImplement:
 		return domain.RoleEngineer
+	case DemandAudit:
+		return domain.RoleSteward
 	default:
 		return ""
 	}
+}
+
+// background reports whether a firing of this kind is outside the work a
+// plan set in motion. Such a firing takes a slot like any other, but the
+// planning loop must not read it as progress on its plan.
+func (k DemandKind) background() bool { return k == DemandAudit }
+
+// poolOf is the role whose D-05 pool an agent of role spends a slot of. The
+// UX steward has none of its own: it spends a tester's, so the allocation
+// and the ammo cap are what they were before the steward existed.
+func poolOf(role domain.Role) domain.Role {
+	if role == domain.RoleSteward {
+		return domain.RoleTester
+	}
+	return role
 }
 
 // Task is the default [events.Task] for the kind, used when a [Demand]
@@ -192,6 +217,8 @@ func (k DemandKind) Task() events.Task {
 		return events.TaskImplement
 	case DemandPlan:
 		return events.TaskPlan
+	case DemandAudit:
+		return events.TaskAudit
 	default:
 		return events.Task(k)
 	}
@@ -498,9 +525,11 @@ func CapsFor(a config.Allocation) SlotCaps {
 	return SlotCaps{Ammo: a.Ammo, PO: max(a.PO, 1), Planning: 1, Engineers: max(a.MaxEngineers, 1), Testers: max(a.MaxTesters, 1)}
 }
 
-// For returns the cap of one role's pool; an unknown role has none.
+// For returns the cap of one role's pool; an unknown role has none. The UX
+// steward has no pool of its own and is given the testers': its firings are
+// counted against that cap together with the testers' (see [poolOf]).
 func (c SlotCaps) For(role domain.Role) int {
-	switch role {
+	switch poolOf(role) {
 	case domain.RolePO:
 		return c.PO
 	case domain.RoleEngineer:
@@ -541,7 +570,10 @@ type SchedulerStatus struct {
 	Agents []domain.Agent
 	// Ticks is how many times the loop has dispatched.
 	Ticks uint64
-	// Fired is how many agents the scheduler has started in total.
+	// Fired is how many agents the scheduler has started for the run's
+	// planned work. A background firing (a UX audit) is not counted: the
+	// planning loop reads this to tell whether its last plan is being
+	// carried out.
 	Fired uint64
 	// Idle is true when nothing is running and the last dispatch found
 	// nothing to fire: the state a stop condition looks for.
@@ -550,8 +582,8 @@ type SchedulerStatus struct {
 	// their firings failed [SchedulerOptions.FailureLimit] times in a row,
 	// so they are refused a slot however often they are re-offered.
 	Parked int
-	// Quiet is true when the last dispatch fired nothing, whether or not
-	// agents are still running: the ready queue is empty (or every slot it
+	// Quiet is true when the last dispatch fired nothing but background
+	// work (a UX audit), whether or not agents are still running: the ready queue is empty (or every slot it
 	// wanted was taken). A work source that only wants to offer work when
 	// there is nothing left to dispatch — the planning loop's autopilot
 	// re-plan (P6-05) — looks at this rather than Idle, which also demands
@@ -564,7 +596,12 @@ type SchedulerStatus struct {
 
 // Free is how many slots of the role are still available.
 func (s SchedulerStatus) Free(role domain.Role) int {
-	used := s.ByRole[role]
+	used := 0
+	for r, n := range s.ByRole {
+		if poolOf(r) == poolOf(role) {
+			used += n
+		}
+	}
 	if role == domain.RolePO && s.Caps.Planning > 1 {
 		used = s.arbitration
 	}
@@ -686,7 +723,10 @@ type Scheduler struct {
 	byRole    map[domain.Role]int
 	ticks     uint64
 	fired     uint64
-	idle      bool
+	// background counts the firings among fired that are background work
+	// (see [DemandKind.background]).
+	background uint64
+	idle       bool
 }
 
 // NewScheduler returns a scheduler configured by opts.
@@ -768,7 +808,7 @@ func (s *Scheduler) statusLocked() SchedulerStatus {
 		Live:        s.usedSlots,
 		ByRole:      make(map[domain.Role]int, len(s.byRole)),
 		Ticks:       s.ticks,
-		Fired:       s.fired,
+		Fired:       s.fired - s.background,
 		Parked:      len(s.parked),
 		Idle:        s.idle && len(s.live) == 0,
 		Quiet:       s.idle,
@@ -900,7 +940,12 @@ func (s *Scheduler) dispatch(ctx context.Context, r *Run) {
 		}
 		s.announceClaim(r, d, agentID)
 		s.start(ctx, r, d)
-		fired++
+		if !d.Kind.background() {
+			// An audit starting says nothing about the ready queue, which
+			// is what "quiet" reports: the planning loop must see the same
+			// thing with and without it.
+			fired++
+		}
 	}
 	s.setIdle(fired == 0)
 }
@@ -1053,13 +1098,18 @@ func (s *Scheduler) reserve(d Demand) bool {
 		return false
 	}
 	switch {
-	case s.caps.Planning == 1 && s.byRole[role]+slots > s.caps.For(role):
+	case s.caps.Planning == 1 && s.poolUsed(role)+slots > s.caps.For(role):
 		return false
 	case d.Kind == DemandPlan && s.demandsOn(DemandPlan)+slots > s.caps.Planning:
 		return false
 	case d.Kind == DemandArbitrate && s.demandsOn(DemandArbitrate)+slots > s.caps.PO:
 		return false
-	case d.Kind != DemandPlan && d.Kind != DemandArbitrate && s.byRole[role]+slots > s.caps.For(role):
+	case d.Kind != DemandPlan && d.Kind != DemandArbitrate && s.poolUsed(role)+slots > s.caps.For(role):
+		return false
+	}
+	if d.Kind == DemandAudit && s.demandsOn(DemandAudit) > 0 {
+		// One audit at a time, whatever key the source offers it under: it
+		// serves the app, and two audits would be two copies of it.
 		return false
 	}
 	if d.Kind == DemandReview && s.testersOn(d.Bead)+slots > s.caps.TestersPerBead() {
@@ -1097,6 +1147,18 @@ func (s *Scheduler) unreserve(d Demand) {
 	delete(s.live, s.pendingID(d))
 	s.byRole[d.Role()] -= d.slots()
 	s.usedSlots -= d.slots()
+}
+
+// poolUsed counts the occupied slots of the pool role spends from: its own,
+// plus the UX steward's for the testers' pool. The caller holds the lock.
+func (s *Scheduler) poolUsed(role domain.Role) int {
+	n := 0
+	for r, used := range s.byRole {
+		if poolOf(r) == poolOf(role) {
+			n += used
+		}
+	}
+	return n
 }
 
 // demandsOn counts slots occupied by live or reserved demands of one kind;
@@ -1175,6 +1237,10 @@ func mintAgentID(d Demand, attempt int) domain.AgentID {
 		id = "tester-" + string(d.Lens) + "-" + string(d.Bead)
 	case DemandImplement:
 		id = "eng-" + string(d.Bead)
+	case DemandAudit:
+		// S1: "steward-audit-<n>". The audit loop names its own, because
+		// its numbering has to survive a resume; this is the fallback.
+		return domain.AgentID("steward-audit-" + strconv.Itoa(attempt))
 	default:
 		id = string(d.Kind) + "-" + string(d.Bead)
 	}
@@ -1284,6 +1350,9 @@ func (s *Scheduler) start(ctx context.Context, r *Run, d Demand) {
 	s.attempts[jobKey(d)]++
 	attempt := s.attempts[jobKey(d)]
 	s.fired++
+	if d.Kind.background() {
+		s.background++
+	}
 	seq := s.fired
 	id := d.Agent
 	if id == "" {

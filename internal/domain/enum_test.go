@@ -175,7 +175,7 @@ func TestEnums(t *testing.T) {
 	})
 	checkEnum[MessageType, *MessageType](t, enumCase[MessageType]{
 		name: "MessageType", all: MessageTypes, parse: ParseMessageType,
-		want: []string{"plan", "impl_report", "verdict", "response", "arbitration", "escalation"},
+		want: []string{"plan", "impl_report", "verdict", "response", "arbitration", "escalation", "ux_audit"},
 	})
 }
 
