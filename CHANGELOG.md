@@ -194,6 +194,10 @@ next version's entry.
 
 ### Fixed
 
+- A resumed run no longer starts a bead whose blockers are still open. An
+  open bead with no comments to replay used to be handed straight to an
+  engineer; it now waits until `bd ready` lists it, like every other bead.
+
 - Dandelion route generation selection now freezes each launch's spawn time
   and current/previous direct event starts, then selects history in
   `(previous event start, current event start]` before matching the exact

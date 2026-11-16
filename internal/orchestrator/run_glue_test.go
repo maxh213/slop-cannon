@@ -37,6 +37,7 @@ import (
 // glueBD is an in-memory bd: the run's beads, their comments, and the calls
 // the glue made. Everything is deterministic and nothing spawns a process.
 type glueBD struct {
+	blocked  map[string]bool // ids `bd ready` leaves out because a blocker is open
 	mu       sync.Mutex
 	issues   []beads.Issue
 	msgs     map[domain.BeadID][]beads.Message
@@ -79,7 +80,7 @@ func (b *glueBD) Ready(_ context.Context, _ domain.BeadID) ([]beads.Issue, error
 	}
 	var out []beads.Issue
 	for _, is := range b.issues {
-		if is.Status == string(domain.BeadStateOpen) && !is.IsEpic() {
+		if is.Status == string(domain.BeadStateOpen) && !is.IsEpic() && !b.blocked[string(is.ID)] {
 			out = append(out, is)
 		}
 	}
@@ -1371,6 +1372,42 @@ func TestGlueResumeReviewsAnOpenBeadWhoseApprovalsAreStale(t *testing.T) {
 	for _, d := range demands {
 		assert.Equal(t, DemandReview, d.Kind)
 	}
+
+	require.NoError(t, rig.Run.Stop("test"))
+	_, err = rig.Run.Wait()
+	require.NoError(t, err)
+}
+
+// A bead with blockers still open is not started by a resume. An open bead
+// with no comments has nothing to replay, so it reaches the loop only through
+// `bd ready`, which is what leaves blocked beads out (D-20).
+func TestGlueResumeDoesNotStartAnOpenBeadThatIsNotReady(t *testing.T) {
+	bd := newGlueBD(
+		glueIssue("sc-epic", domain.BeadTypeEpic, "open", "epic"),
+		glueIssue("sc-1", domain.BeadTypeTask, "open", "the blocker"),
+		glueIssue("sc-2", domain.BeadTypeTask, "open", "blocked by sc-1"),
+	)
+	bd.blocked = map[string]bool{"sc-2": true}
+
+	rig := glueSetup(t, bd, ConductorOptions{Restore: glueYes()}, config.RunSettings{})
+	loop, err := NewFeedback(FeedbackOptions{
+		Context: rig.Cond.BeadContext,
+		Run:     rig.Config.Run.ID,
+		Now:     rig.Fixture.Clock.Now,
+	})
+	require.NoError(t, err)
+	rig.Cond.Attach(ConductorParts{Feedback: loop})
+	require.NoError(t, rig.Run.Start(context.Background()))
+	require.NoError(t, rig.Run.SetEpic("sc-epic"))
+
+	require.NoError(t, rig.Cond.Sync(context.Background()))
+
+	demands, err := loop.Demands(context.Background())
+	require.NoError(t, err)
+	require.Len(t, demands, 1, "only the ready bead is offered to an engineer")
+	assert.Equal(t, domain.BeadID("sc-1"), demands[0].Bead)
+	_, tracked := loop.Thread("sc-2")
+	assert.False(t, tracked, "the blocked bead waits for bd ready to list it")
 
 	require.NoError(t, rig.Run.Stop("test"))
 	_, err = rig.Run.Wait()
