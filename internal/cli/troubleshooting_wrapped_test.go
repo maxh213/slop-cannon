@@ -79,6 +79,14 @@ const (
 	tsWrapConfig      = "the invalid configured argument is named before a session starts; correct or remove that argument"
 )
 
+// tsWrapBrowser is for the browser settings of a browse firing
+// (cartridge.Browser). sc assembles every one of them: it picks the port the
+// origin names and the directories under the run directory, and the two
+// that come from configuration, the server command and the viewports, are
+// checked when the configuration is loaded, where the user is told in the
+// configuration's own words.
+const tsWrapBrowser = "the browser settings of a browse firing are assembled by sc from a port and directories it chose and from configuration it has already validated; reaching this is a bug in sc"
+
 // tsWrappedExempt is one entry per message of tsWrappedPackages that
 // docs/troubleshooting.md deliberately does not document, keyed by the text
 // the code builds (with "…" wherever a verb interpolates something that is
@@ -544,6 +552,27 @@ var tsWrappedExempt = map[string]string{
 	"…: … wants …": tsWrapDetail,
 	"…: … was raised as a rules violation and cannot be moved to category …": tsWrapDetail,
 	"…: … was stopped before its session started":                            tsWrapDetail,
+
+	// The browser of a browse firing (cartridge.Browser, RunSpec.Browser) and
+	// the file that hands it to Claude Code.
+	"cartridge: browser settings have no server command":                                                         tsWrapBrowser,
+	"cartridge: browser settings have no screenshot directory":                                                   tsWrapBrowser,
+	"cartridge: browser screenshot directory … is not absolute":                                                  tsWrapBrowser,
+	"cartridge: browser settings have no config directory":                                                       tsWrapBrowser,
+	"cartridge: browser config directory … is not absolute":                                                      tsWrapBrowser,
+	"cartridge: browser config directory … is inside the screenshot directory …, which the browser may write to": tsWrapBrowser,
+	"cartridge: browser settings have no viewport":                                                               tsWrapBrowser,
+	"cartridge: browser …":                                                                                       "hands on the viewport error under it, which has its own row (`is not WIDTHxHEIGHT`)",
+	"cartridge: browser origin … is not http://127.0.0.1:<port>":                                                 tsWrapBrowser,
+	"cartridge: browser origin … has no valid port":                                                              tsWrapBrowser,
+	"cartridge: run spec tool policy … has no browser settings":                                                  tsWrapBrowser,
+	"cartridge: run spec tool policy … never has web search or fetch tools":                                      tsWrapBrowser,
+	"cartridge: run spec has browser settings, which tool policy … cannot use":                                   tsWrapBrowser,
+	"claude: creating …: …":                                                                                      tsWrapStep,
+	"claude: creating the browser MCP config: …":                                                                 tsWrapStep,
+	"claude: writing the browser MCP config: …":                                                                  tsWrapStep,
+	"claude: installing the browser MCP config: …":                                                               tsWrapStep,
+	"claude: encoding the browser MCP config: …":                                                                 tsWrapStep,
 }
 
 // tsWrappedUndocumented returns every message the wrapped packages build

@@ -56,7 +56,7 @@ Implement bead sc-7a1 in your worktree, verify it, commit it, and report what yo
 ```
 
 The tool policy line says in prose what the cartridge enforces in its flags
-(`read_only`, `read_exec`, `read_write`; see
+(`read_only`, `browse`, `read_exec`, `read_write`; see
 [cartridges.md](cartridges.md)). The prompt and the subprocess are given the
 same policy value, so an agent is never told it may do something the tools
 will refuse.

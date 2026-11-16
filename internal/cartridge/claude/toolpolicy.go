@@ -23,7 +23,8 @@ var _ agents.ToolPolicyEnforcer = (*Adapter)(nil)
 // case, through the flags [ToolFlags] builds (--permission-mode dontAsk plus
 // the allowed and disallowed tool lists verified against Claude Code
 // 2.1.258). read_only keeps a restricted Bash allowlist because that CLI
-// offers Glob and Grep only when Bash is disallowed (P5-09); read_exec adds
+// offers Glob and Grep only when Bash is disallowed (P5-09); browse is
+// read_only plus a closed list of the browser server's tools; read_exec adds
 // Bash and still denies the file-editing tools; read_write allows them.
 //
 // The error wraps domain.ErrUnknownValue for a policy that is not one of
@@ -49,6 +50,7 @@ func (a *Adapter) ToolPolicyEnforcement(p cartridge.ToolPolicy) (agents.Enforcem
 // toolPolicyDetail is the one-line human explanation each policy carries.
 var toolPolicyDetail = map[cartridge.ToolPolicy]string{
 	cartridge.ToolReadOnly:  "file-editing tools removed; Bash restricted to a read-only allowlist",
+	cartridge.ToolBrowse:    "read_only plus a closed list of browser tools on one MCP server; no script, upload, edit or web tools",
 	cartridge.ToolReadExec:  "file-editing tools removed; Bash allowed for tests and builds",
 	cartridge.ToolReadWrite: "Bash and the file-editing tools allowed",
 }

@@ -73,6 +73,8 @@ func profileTools(spec cartridge.RunSpec) ([]string, error) {
 		return nil, nil
 	case cartridge.ToolReadOnly:
 		return nil, ErrReadOnlyUnavailable
+	case cartridge.ToolBrowse:
+		return nil, cartridge.RefuseBrowse(Name)
 	default:
 		return nil, fmt.Errorf("kimi: unsupported tool policy %q", spec.ToolPolicy)
 	}

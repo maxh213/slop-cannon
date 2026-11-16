@@ -22,6 +22,8 @@ const (
 	flagPermissionMode   = "--permission-mode"
 	flagAllowedTools     = "--allowedTools"
 	flagDisallowedTools  = "--disallowedTools"
+	flagMCPConfig        = "--mcp-config"
+	flagStrictMCPConfig  = "--strict-mcp-config"
 	outputFormatStream   = "stream-json"
 	permissionModeNoAsk  = "dontAsk"
 	versionFlag          = "--version"
@@ -65,14 +67,19 @@ var ReadOnlyShell = []string{
 // silent denial instead of an interactive prompt (unattended use):
 //
 //   - read_only:  --allowedTools <ReadOnlyShell> --disallowedTools <editTools>
+//   - browse:     --allowedTools <ReadOnlyShell>,<BrowserTools as MCP rules>
+//     --disallowedTools <editTools>,<WebTools>,<BrowserWithheldTools as MCP rules>
 //   - read_exec:  --allowedTools Bash --disallowedTools <editTools>
 //   - read_write: --allowedTools Bash,<editTools>
 //
 // Read is never gated. WebFetch and WebSearch are allowed only when the
-// spec asks for them (RunSpec.Web, see Args); other prompting tools stay
-// denied under every policy. Note that read_exec cannot stop a shell command
-// from writing a file; the policy is about which tools are offered, and the
-// worktree is disposable.
+// spec asks for them (RunSpec.Web, see Args) and never under browse; other
+// prompting tools stay denied under every policy. Note that read_exec cannot
+// stop a shell command from writing a file; the policy is about which tools
+// are offered, and the worktree is disposable.
+//
+// browse also needs the browser server itself, which depends on the firing
+// and so is added by Args (--mcp-config, --strict-mcp-config), not here.
 func ToolFlags(p cartridge.ToolPolicy) []string {
 	args := []string{flagPermissionMode, permissionModeNoAsk}
 	switch p {
@@ -80,6 +87,12 @@ func ToolFlags(p cartridge.ToolPolicy) []string {
 		args = append(args,
 			flagAllowedTools, strings.Join(ReadOnlyShell, ","),
 			flagDisallowedTools, strings.Join(editTools, ","))
+	case cartridge.ToolBrowse:
+		allowed := append(append([]string(nil), ReadOnlyShell...), BrowserToolRules(BrowserTools)...)
+		denied := append(append(append([]string(nil), editTools...), WebTools...), BrowserToolRules(BrowserWithheldTools)...)
+		args = append(args,
+			flagAllowedTools, strings.Join(allowed, ","),
+			flagDisallowedTools, strings.Join(denied, ","))
 	case cartridge.ToolReadExec:
 		args = append(args,
 			flagAllowedTools, "Bash",
@@ -96,6 +109,11 @@ func ToolFlags(p cartridge.ToolPolicy) []string {
 // configured extra args so a user's flag wins over the adapter's when both
 // set the same option. The user prompt is not an argument: it goes to stdin
 // so no length limit or option parsing applies to it.
+//
+// A browse firing also names its browser: --mcp-config with the file Run
+// writes (BrowserConfigPath) and --strict-mcp-config, so the session has
+// that one MCP server and none of the user's own. --mcp-config takes a list,
+// which the flag after it ends. Web tools are never added to it.
 func (a *Adapter) Args(spec cartridge.RunSpec) []string {
 	args := []string{flagPrint, flagOutputFormat, outputFormatStream, flagVerbose}
 	if m := a.model(spec); m != "" {
@@ -107,7 +125,14 @@ func (a *Adapter) Args(spec cartridge.RunSpec) []string {
 	if spec.MaxTurns > 0 {
 		args = append(args, flagMaxTurns, strconv.Itoa(spec.MaxTurns))
 	}
-	args = append(args, withWebTools(ToolFlags(spec.ToolPolicy), spec.Web)...)
+	if spec.ToolPolicy.AllowsBrowser() {
+		args = append(args, ToolFlags(spec.ToolPolicy)...)
+		if spec.Browser != nil {
+			args = append(args, flagMCPConfig, BrowserConfigPath(*spec.Browser), flagStrictMCPConfig)
+		}
+	} else {
+		args = append(args, withWebTools(ToolFlags(spec.ToolPolicy), spec.Web)...)
+	}
 	args = append(args, a.cfg.Args...)
 	return args
 }

@@ -121,7 +121,8 @@ so a bead the view calls ready is a bead `bd ready` would hand out.
 
 Each box carries the bead's state glyph and colour, its id, the review round
 it is on (`r1`), the role glyph of the agent working on it (`■` engineer, `▲`
-tester, `◆` product owner — blank when nothing has been fired at it) and its
+tester, `◆` product owner, `●` UX steward — blank when nothing has been
+fired at it) and its
 title, truncated to the box. The boxes share out the pane's width: when the
 whole graph fits across the pane, every box widens from 22 columns up to 44,
 so a wide terminal shows whole titles, and a graph too big for the pane keeps
@@ -189,7 +190,8 @@ LIVE · AMMO 2/6 · ENTER TRANSCRIPT ──────────────�
 ```
 
 A card carries the role glyph and role (`■` engineer, `▲` tester, `◆`
-product owner — the same glyphs the Graph view uses), the tester's lens, the
+product owner, `●` UX steward — the same glyphs the Graph view uses), the
+tester's lens, the
 bead it is working on and that bead's title (on a tight line the cartridge
 gives way to it), its cartridge and model, what it was fired to do with
 its round and attempt, how long it has been running, a spinner, and its last

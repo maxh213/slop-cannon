@@ -1,10 +1,10 @@
 package domain
 
 // Role is the kind of agent: the product owner plans, engineers implement,
-// testers review.
+// testers review, and the UX steward looks at the running product.
 type Role string
 
-// The three agent roles of the README's "ammo breakdown".
+// The three agent roles of the README's "ammo breakdown", and the UX steward.
 const (
 	// RolePO is the product owner / business analyst: researches the repo,
 	// writes the plan, arbitrates disputes and handles escalations.
@@ -13,9 +13,13 @@ const (
 	RoleEngineer Role = "engineer"
 	// RoleTester reviews an engineer's work through one Lens.
 	RoleTester Role = "tester"
+	// RoleSteward is the UX steward: it uses the running product in a
+	// browser and judges whole screens, not single changes. It is named
+	// "steward" because "ux" is already a Lens.
+	RoleSteward Role = "steward"
 )
 
-var roleEnum = enum[Role]{kind: "role", values: []Role{RolePO, RoleEngineer, RoleTester}}
+var roleEnum = enum[Role]{kind: "role", values: []Role{RolePO, RoleEngineer, RoleTester, RoleSteward}}
 
 // Roles returns every valid Role in declaration order.
 func Roles() []Role { return roleEnum.all() }

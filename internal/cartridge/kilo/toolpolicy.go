@@ -18,6 +18,9 @@ func (a *Adapter) ToolPolicyEnforcement(policy cartridge.ToolPolicy) (agents.Enf
 	if policy == cartridge.ToolReadOnly {
 		return agents.Enforcement{}, ErrReadOnlyUnavailable
 	}
+	if policy.AllowsBrowser() {
+		return agents.Enforcement{}, cartridge.RefuseBrowse(Name)
+	}
 	if _, err := permissions(cartridge.RunSpec{ToolPolicy: policy}); err != nil {
 		return agents.Enforcement{}, err
 	}

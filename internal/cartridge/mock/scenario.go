@@ -290,7 +290,7 @@ func checkRelPath(p string) error {
 // Labels compares any label, where the value "*" only requires the key to
 // be present.
 type Match struct {
-	// Role is the agent role label ("po", "engineer", "tester").
+	// Role is the agent role label ("po", "engineer", "tester", "steward").
 	Role string `json:"role,omitempty"`
 	// Lens is the tester lens label ("ux", "qa", "test").
 	Lens string `json:"lens,omitempty"`

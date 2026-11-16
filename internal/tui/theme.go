@@ -259,11 +259,13 @@ var (
 		domain.RolePO:       {TrueColor: "#CC79A7", ANSI256: "176", ANSI: "13"},
 		domain.RoleEngineer: {TrueColor: "#56B4E9", ANSI256: "117", ANSI: "12"},
 		domain.RoleTester:   {TrueColor: "#009E73", ANSI256: "36", ANSI: "2"},
+		domain.RoleSteward:  {TrueColor: "#F0E442", ANSI256: "227", ANSI: "11"},
 	}
 	roleGlyphs = map[domain.Role]string{
 		domain.RolePO:       "◆",
 		domain.RoleEngineer: "■",
 		domain.RoleTester:   "▲",
+		domain.RoleSteward:  "●",
 	}
 )
 
@@ -543,7 +545,7 @@ func (t *Theme) RoleColor(r domain.Role) Color {
 func (t *Theme) RoleStyle(r domain.Role) lipgloss.Style { return t.Style(t.RoleColor(r)) }
 
 // RoleGlyph returns the [GlyphCells]-wide marker for an agent role:
-// ◆ product owner, ■ engineer, ▲ tester.
+// ◆ product owner, ■ engineer, ▲ tester, ● UX steward.
 func RoleGlyph(r domain.Role) string {
 	if g, ok := roleGlyphs[r]; ok {
 		return PadGlyph(g)

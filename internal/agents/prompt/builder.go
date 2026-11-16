@@ -247,6 +247,7 @@ var roleTitles = map[domain.Role]string{
 	domain.RolePO:       "Product owner",
 	domain.RoleEngineer: "Engineer",
 	domain.RoleTester:   "Tester",
+	domain.RoleSteward:  "UX steward",
 }
 
 // policyLines explain each tool policy in the agent's own terms. The
@@ -254,6 +255,9 @@ var roleTitles = map[domain.Role]string{
 var policyLines = map[cartridge.ToolPolicy]string{
 	cartridge.ToolReadOnly: "read_only — you may read and search files. You must not edit, create or delete anything, " +
 		"and the tools you have will refuse if you try.",
+	cartridge.ToolBrowse: "browse — you may read and search files, and you have a browser that can open the app being served for you " +
+		"and nothing else. You must not edit, create or delete anything in the repository, and you cannot run commands; " +
+		"the tools you have will refuse if you try.",
 	cartridge.ToolReadExec: "read_exec — you may read files and run commands (tests, builds, linters). " +
 		"You must not edit, create or delete files; the tools you have will refuse if you try.",
 	cartridge.ToolReadWrite: "read_write — you may read files, run commands and edit files inside your working directory. " +

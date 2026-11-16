@@ -40,6 +40,7 @@ refused below `2.0.0`; releases between 2.0.0 and 2.1.258 are untested.
 claude -p --output-format stream-json --verbose \
        [--model M] [--append-system-prompt S] [--max-turns N] \
        --permission-mode dontAsk [--allowedTools …] [--disallowedTools …] \
+       [--mcp-config <file> --strict-mcp-config] \
        <cartridges.claude.args…>
 ```
 
@@ -63,6 +64,9 @@ claude -p --output-format stream-json --verbose \
 - `RunSpec.Timeout` becomes a process-group timeout; SIGTERM, then SIGKILL
   five seconds later. Cancelling the context or `Session.Kill` does the
   same.
+- `--mcp-config` and `--strict-mcp-config` are passed only to a `browse`
+  firing, which is the only kind that is given an MCP server; see
+  [The browser of a `browse` firing](#the-browser-of-a-browse-firing).
 
 ### Verified flags
 
@@ -78,6 +82,8 @@ claude -p --output-format stream-json --verbose \
 | `--allowedTools, --allowed-tools <tools…>` | yes, comma or space separated, permission-rule syntax such as `Bash(git log:*)` | pre-approve tools per policy |
 | `--disallowedTools, --disallowed-tools <tools…>` | yes | remove editing tools; a removed tool is unavailable to the model and its subagents ("No such tool available") |
 | `--tools <tools…>` | yes | not used (it re-shapes the built-in set and busted the prompt cache in testing; `--disallowedTools` is enough) |
+| `--mcp-config <configs...>` | yes, checked against `claude --help` 2.1.325 on 2026-11-16: "Load MCP servers from JSON files or strings (space-separated)". It takes a list, so the adapter puts `--strict-mcp-config` straight after the one file to end it | the browser server of a `browse` firing |
+| `--strict-mcp-config` | yes, same check: "Only use MCP servers from --mcp-config, ignoring all other MCP configurations" | a `browse` session has the browser server and none of the user's own |
 | `--version` | yes | Detect |
 | `auth status --json` | yes (`claude auth --help`) | Detect's auth probe, local, no network |
 
@@ -91,12 +97,13 @@ adapter strips the parent session's markers anyway (see Environment).
 
 ### Tool policy mapping
 
-All three policies run with `--permission-mode dontAsk`; `Read` is never
+All four policies run with `--permission-mode dontAsk`; `Read` is never
 gated; `WebFetch`, `WebSearch` and any other prompting tool stay denied.
 
 | `ToolPolicy` | Flags | Effect |
 |---|---|---|
 | `read_only` | `--allowedTools <ReadOnlyShell> --disallowedTools Edit,Write,MultiEdit,NotebookEdit` | Claude Code 2.1.258 offers `Glob` and `Grep` **only when `Bash` is disallowed** (compare the `tools` arrays in the `init` lines of `tool-disallowed.jsonl` and `shell-denied.jsonl`), so with a restricted `Bash` a planner explores with shell commands. `ReadOnlyShell` (`claude.ReadOnlyShell`) allows exactly `ls`, `pwd`, `tree`, `find`, `fd`, `cat`, `head`, `tail`, `wc`, `file`, `stat`, `grep`, `rg`, `ag`, `diff`, `git status`, `git log`, `git show`, `git diff`, `git branch`, `git ls-files`, `git blame`, `git rev-parse` and `bd` (each with any arguments); every other command is refused (fixture `shell-denied.jsonl`: `ls` ran, `touch` was denied, no file appeared). |
+| `browse` | `--allowedTools <ReadOnlyShell>,<BrowserTools> --disallowedTools Edit,Write,MultiEdit,NotebookEdit,WebSearch,WebFetch,<BrowserWithheldTools> --mcp-config <file> --strict-mcp-config` | The UX steward looking at the running product. Everything `read_only` allows, plus twelve tools of one browser MCP server that can visit one origin. No command beyond the read-only shell, no file-editing tool, no web search or fetch (`RunSpec.Web` is refused with this policy), and nothing that runs script in the page or uploads a file. The lists and the server are in [the next section](#the-browser-of-a-browse-firing). |
 | `read_exec` | `--allowedTools Bash --disallowedTools Edit,Write,MultiEdit,NotebookEdit` | Testers can run builds and tests. A shell command can still write files; the policy is about which tools are offered and the worktree is disposable. |
 | `read_write` | `--allowedTools Bash,Edit,Write,MultiEdit,NotebookEdit` | Engineers. |
 
@@ -120,6 +127,132 @@ allow-list. `claude.ToolFlags` implements this mapping and
 `claude.ReadOnlyShell` is the list; changing either without changing this
 paragraph fails `TestDocs_MappingTableMatchesCode` and
 `TestReadOnlyKeepsTheShellAllowList`.
+
+### The browser of a `browse` firing
+
+Claude Code has no browser of its own. For a `browse` firing sc hands it one
+MCP server and a closed list of that server's tools, and nothing else
+changes: the shell is still the read-only allow-list.
+
+**The server.** The Playwright MCP server, npm `@playwright/mcp`, pinned to
+the exact release `@playwright/mcp@0.0.84` (published 2026-10-31) and never
+`latest`: the flags and the tool names below were read from that release.
+The launcher is `RunSpec.Browser.Command`, by default
+`npx -y @playwright/mcp@0.0.84` (`config.DefaultBrowserCommand`); `-y`
+answers npx's install question, which would otherwise be read from the pipe
+the server speaks MCP on. The launcher carries no flags. sc appends its own
+after it, last, where a repeated flag wins, so a replaced launcher still
+gets every one of them (`cartridge.Browser.ServerArgs`):
+
+| Flag | Value | Why |
+|---|---|---|
+| `--headless` | | no window; a run has no display |
+| `--isolated` | | the server keeps the browser profile in memory and does not save it to disk |
+| `--browser` | `chromium` | Playwright's own Chromium build from its cache, not whichever Chrome the machine has. The pinned release looks for it at `~/.cache/ms-playwright/chromium-1252`; when it is missing the server's first tool call fails and names the command that installs it, `npx @playwright/mcp install-browser chrome-for-testing` (give it the pinned version too) |
+| `--ignore-roots` | | the server takes its own working directory as its workspace, not the directory the CLI reports, which is the agent's worktree |
+| `--no-webmcp` | | a page cannot register tools of its own with the server |
+| `--block-service-workers` | | Playwright's request routing, which the origin allow-list is built on, does not see a request a service worker handles |
+| `--snapshot-mode` | `none` | an action's reply carries no accessibility snapshot; the agent asks for one with the snapshot tool, which answers inline. The default saves a file per action and replies with a link the agent has no tool to follow |
+| `--output-dir` | the screenshot directory | where an unnamed screenshot goes |
+| `--viewport-size` | the first of `RunSpec.Browser.Viewports` | the size the browser starts at; the agent resizes to the others |
+| `--allowed-origins` | the served origin | see below |
+| `--proxy-server` | `http://127.0.0.1:9` | see below |
+| `--proxy-bypass` | `<-loopback>,127.0.0.1:<port>` | see below |
+
+The whole command is wrapped in `sh -c 'cd "$1" && shift && exec "$@"'`
+with the screenshot directory as `$1`. The pinned server resolves a file
+name the agent gives a screenshot against its working directory, not
+against `--output-dir`, and it would otherwise inherit the working
+directory of the CLI that starts it, which is the agent's worktree. The
+wrapper puts the server in the screenshot directory instead, so a named
+screenshot lands there and the server's own file check refuses any path
+outside it. Paths are passed as arguments, never as shell text.
+
+**One origin.** `RunSpec.Browser.Origin` must be exactly
+`http://127.0.0.1:<port>` (`cartridge.Browser.Validate`): the allow-list
+flag takes a semicolon-separated list and a wildcard port, so nothing
+looser is accepted. Two independent layers hold the browser to it:
+
+1. `--allowed-origins` makes the server abort every request the page or
+   the agent starts for another origin. The server's own `--help` says this
+   "does not serve as a security boundary and does not affect redirects",
+   and it is right: with this flag alone, a redirect from the served app
+   was followed to another loopback port and to a non-loopback address,
+   and a WebSocket to either was opened.
+2. `--proxy-server http://127.0.0.1:9` points Chromium's network stack at
+   a proxy that does not exist, and `--proxy-bypass` exempts the served
+   host and port and nothing else. `<-loopback>` comes first in that list
+   on purpose: it cancels Chromium's built-in rule that loopback is never
+   proxied, and the last matching rule wins, so the served port stays
+   reachable and every other loopback port goes to the dead proxy with the
+   rest of the world. This layer sees redirects and WebSockets.
+
+Checked against the pinned release on 2026-11-16, with a second server on
+another loopback port and a third on a non-loopback address of the same
+machine: with both layers neither received a single request from direct
+navigation, a `302` from the served app, an image, `fetch`, an iframe, a
+WebSocket, a meta refresh, `location.href` or `window.open`; `file:` URLs
+were refused by the server; a screenshot named `../x.png` or `/tmp/x.png`
+was refused. `TestStewardLiveBrowserHoldsOneOrigin` repeats that check
+against the real server:
+
+```
+SC_BROWSER_LIVE=1 go test -run TestStewardLiveBrowserHoldsOneOrigin -v ./internal/cartridge/
+```
+
+It needs `npx` and a Chromium, so it is skipped without the variable and
+never runs in CI. `SC_BROWSER_EXECUTABLE=<path to a chrome binary>` makes it
+use a Chromium build other than the one the pinned release downloads. Run
+it before raising `config.BrowserServerVersion`.
+
+**The config file.** `Run` writes `browser-mcp.json` (mode 0600) into
+`RunSpec.Browser.ConfigDir`, which sc names under the run directory and
+never inside the screenshot directory, and passes it with `--mcp-config`.
+It holds one stdio server, `browser`, and is left in place afterwards as the
+record of what the session was given. If it cannot be written the firing
+does not start.
+
+**The tools.** Claude Code names an MCP tool `mcp__<server>__<tool>`, so the
+rules below are `mcp__browser__browser_navigate` and so on.
+
+| | Tools of the pinned server |
+|---|---|
+| Allowed (`claude.BrowserTools`) | `browser_navigate`, `browser_navigate_back`, `browser_click`, `browser_hover`, `browser_type`, `browser_press_key`, `browser_select_option`, `browser_resize`, `browser_wait_for`, `browser_snapshot`, `browser_take_screenshot`, `browser_close` |
+| Withheld (`claude.BrowserWithheldTools`) | `browser_evaluate` and `browser_run_code_unsafe` (arbitrary script), `browser_file_upload` and `browser_drop` (a file from the machine into the page), `browser_tabs`, `browser_drag`, `browser_fill_form`, `browser_find`, `browser_handle_dialog`, `browser_emulate_media`, `browser_console_messages`, `browser_network_requests`, `browser_network_request` |
+
+Under `dontAsk` the allow-list alone is the boundary: a tool that is not on
+it cannot be called, including one a later release of the server adds. The
+withheld tools are named in `--disallowedTools` as well, which removes them
+from the session so the model is never shown them, and puts them beyond an
+allow rule in the user's own Claude Code settings, because a deny rule wins.
+The pinned release has no tool that installs a browser; that is its
+`install-browser` subcommand, which no session can reach. The two lists
+together are the server's whole tool list, `testdata/browser/tools.txt`, and
+`TestStewardBrowsePolicyClaudeFlags` fails when they are not.
+
+One opt-in test starts the installed CLI with exactly these arguments and
+reads the `init` line it prints first, then stops it:
+
+```
+SC_CLAUDE_LIVE=1 go test -run TestStewardLiveBrowseSession -v ./internal/cartridge/claude/
+```
+
+No model is called and nothing is spent: `ANTHROPIC_BASE_URL` points at a
+port where nothing listens, and the `init` line comes before the first
+request. It needs `npx`; it does not need a Chromium. Last run against
+Claude Code 2.1.325 on 2026-11-16: `permissionMode` was `dontAsk`,
+`mcp_servers` was the one server `browser` with status `connected`, and the
+tools offered were the twelve allowed browser tools, none of the withheld
+ones, and no `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `WebSearch` or
+`WebFetch`.
+
+**A JavaScript dialog ends the session's use of the browser.** While an
+`alert`, `confirm` or `prompt` is open the pinned server refuses the
+snapshot, screenshot and key tools ("does not handle the modal state"),
+navigating away does not clear it, and `browser_close` does not return
+(checked 2026-11-16). The one tool that answers a dialog,
+`browser_handle_dialog`, is withheld. Until that changes, the flows a
+repository describes for the steward must not pass through a dialog.
 
 ### Environment
 
@@ -302,6 +435,7 @@ approves anything not denied there. The adapter therefore does not implement
 | `read_write` | engineers | nothing to restrict (`none`) |
 | `read_exec` | testers | the supervisor fires the session in a throwaway copy of the worktree (`copied_worktree`, P6-20) and deletes it afterwards |
 | `read_only` | product owner | the same copy; a product owner fired without a worktree (planning, arbitration) is **refused**, so keep the PO on a cartridge with native controls |
+| `browse` | UX steward | **refused** (`cartridge.ErrBrowseUnsupported`): a copy of the worktree neither gives the session a browser nor keeps one to a single origin, so there is nothing to degrade to. `agents.EnforcementFor` refuses it for every adapter without tool controls, and `Run` refuses it too |
 
 The copy has no `.git` (P6-30 tells the agent so), so git commands fail and
 a tool that diffs against a base (such as a quality gate's changed-files
@@ -390,6 +524,15 @@ expose only the policies their native controls can hold:
 These adapters use the common process runner for cancellation and descendant
 cleanup. Restricted policies mean native enforcement only; none is silently
 approximated by an unrestricted session.
+
+None of them serves `browse`. sc can hand a browser, and a closed list of
+its tools, only to Claude Code, so `agy`, `codex`, `cursor`, `grok`,
+`junie`, `hermes`, `kilo` and `kimi` each refuse the policy with an error
+wrapping `cartridge.ErrBrowseUnsupported`
+(`<adapter>: browse is unavailable: sc can give a browser only to Claude Code`),
+from `ToolPolicyEnforcement` where the adapter has one and from `Run`,
+before any process is started. `TestStewardBrowseRefusedByOtherAdapters`
+builds every name in `config.KnownCartridges` and holds them to it.
 
 Every Kilo child gets `KILO_NO_DAEMON=1`, `KILO_DISABLE_PROJECT_CONFIG=1` and
 `KILO_DISABLE_AUTOUPDATE=1`. Its private `sc` agent is generated in memory and
@@ -509,8 +652,20 @@ The adapter implements `agents.ToolPolicyEnforcer`:
 | `ToolPolicy` | Who gets it | Accounts it may route to | Enforcement |
 |---|---|---|---|
 | `read_only` | product owner | Claude accounts only | native, Claude Code's own flags |
+| `browse` | UX steward | `claude`, `claude-work` and `claude-animus` only | native, Claude Code's own flags and the browser server it is handed |
 | `read_exec` | testers | Claude, Codex, Codex Animus, Kimi, Grok, Hermes and Kilo | native, each selected driver's own controls |
 | `read_write` | engineers | every routable provider whose driver is installed | nothing to restrict (`none`) |
+
+`browse` is served by fewer accounts than Claude Code has. A browse firing
+is judged from screenshots, so it may only reach an account whose models
+read images: the three that run Anthropic's own models, marked `Vision` in
+`dandelion.Providers`. `claude-deepseek` and `claude-ollama` are Claude Code
+as well, and keep every other policy, but they front other model families
+that are not known to read images. For a browse firing they are in
+`DANDELION_DISABLE` with every non-Claude account, and a route that names
+one anyway is treated as no route and starts nothing. The decision is one
+function, `providerServes` in `internal/cartridge/dandelion/drivers.go`; an
+account added to the table serves `browse` only once it is marked.
 
 Because `read_only` and `read_exec` are held natively, no worktree copy is
 made and a planning product owner (which has no worktree) can fire on
@@ -550,7 +705,8 @@ seconds, so:
 
 - one answer serves every firing with the same mode and allowed account set
   for **2 minutes** (`dandelion.CacheTTL`), so `read_only` and `read_exec`
-  share one, and `read_write` has its own;
+  share one, and `read_write` has its own, as does `browse`, which fewer
+  accounts may serve;
 - concurrent firings with the same key share **one** router call, and a
   firing whose context ends while it waits gives up without cancelling the
   call the others are waiting for; when the last waiter gives up (the run is
@@ -1182,9 +1338,9 @@ nil error.
 
 ### 4. Tool-policy mapping (P5-06)
 
-`RunSpec.ToolPolicy` is one of `read_only`, `read_exec`, `read_write`
-(`cartridge.ToolPolicies()`); `AllowsExec()` and `AllowsWrite()` say what
-each permits. Keep the mapping behind **one per-adapter function**
+`RunSpec.ToolPolicy` is one of `read_only`, `browse`, `read_exec`,
+`read_write` (`cartridge.ToolPolicies()`); `AllowsExec()`, `AllowsWrite()`
+and `AllowsBrowser()` say what each permits. Keep the mapping behind **one per-adapter function**
 (`ToolFlags(policy) []string` in Claude and in the skeleton) so P5-06 can
 tune it without touching `Run`, and document it in a table like the Claude
 one:
@@ -1192,6 +1348,7 @@ one:
 | `ToolPolicy` | Who gets it | What the CLI must enforce |
 |---|---|---|
 | `read_only` | PO, testers reading a worktree | read files and run **read-only** shell commands (listing, `cat`, `grep`, `git log/diff/status`, `bd`); no file edits, no arbitrary shell, no network tools |
+| `browse` | the UX steward looking at the running product | everything `read_only` allows, plus a browser that can visit the one origin in `RunSpec.Browser` and save screenshots into its directory; no other command, no file edits, no web search or fetch, no script run in the page. **Refuse it** unless the CLI can be handed that browser as a closed list of tools: `return nil, cartridge.RefuseBrowse(Name)` from `Run` and from `ToolPolicyEnforcement` |
 | `read_exec` | testers running the check command | read + run arbitrary shell commands; no file-editing tools (a shell command can still write; the policy is about which tools are offered and the worktree is disposable) |
 | `read_write` | engineers | everything, still without interactive prompts |
 
@@ -1207,6 +1364,13 @@ Rules that apply to every adapter:
   `Glob`/`Grep` do); see `claude.ReadOnlyShell`.
 - The `bd` shim (P3-09) must stay callable under every policy; it is
   read-only by construction.
+- **`browse` is refused by default.** Only Claude Code serves it today. An
+  adapter that does not handle the policy explicitly must not let it fall
+  through to whatever its mapping does with an unknown value: refuse it in
+  `Run` before starting anything. An adapter with no `ToolPolicyEnforcer` is
+  refused by `agents.EnforcementFor` already. Add the adapter's name to
+  nothing: `TestStewardBrowseRefusedByOtherAdapters` picks it up from
+  `config.KnownCartridges` and fails until it refuses.
 - **CLI without tool controls.** If the CLI cannot restrict its tools, map
   every policy to the same invocation, document that `read_only` and
   `read_exec` are not enforced, and note the planned fallback: the
@@ -1343,7 +1507,7 @@ the README's Cartridges section (P10-01).
 - [ ] configured `args` appended last; not applied to probes
 - [ ] `Result.Output` is the final assistant text; `Usage` summed as it streams; `SessionID` when the CLI has one
 - [ ] error-kind table filled in (section 3) and mirrored by a docs drift test; precedence documented
-- [ ] tool-policy mapping behind one function (section 4), documented; `read_only` refuses writes
+- [ ] tool-policy mapping behind one function (section 4), documented; `read_only` refuses writes; `browse` is refused with `cartridge.RefuseBrowse`
 - [ ] fixtures in `testdata/<name>/` with a README of commands; unit tests replay them through `testutil.FakeBin`; opt-in live test
 - [ ] name added to `config.KnownCartridges` with a Decision superseding D-19; goldens and docs regenerated
 - [ ] blank import in the `sc` wiring and in `conformance_test.go`; default model in `conformanceDefaultModels`

@@ -10,9 +10,10 @@ import (
 )
 
 // templateFiles holds the role base prompts: one `<role>.md` per
-// domain.Role and one `lens_<lens>.md` per domain.Lens. They are the only
-// part of a prompt that is fixed at build time; everything else is assembled
-// from the run's configuration and state.
+// domain.Role (the UX steward's carries its principles, the depth rule and
+// two calibration cases) and one `lens_<lens>.md` per domain.Lens. They are
+// the only part of a prompt that is fixed at build time; everything else is
+// assembled from the run's configuration and state.
 //
 //go:embed templates/*.md
 var templateFiles embed.FS

@@ -731,7 +731,7 @@ func TestEntries(t *testing.T) {
 	assert.Equal(t, Entry{Key: "roles.po.cartridge", Value: "", Source: SourceDefault}, byKey["roles.po.cartridge"])
 	assert.Equal(t, "[/abs/rules.md]", byKey[KeyRules].Value)
 	assert.Equal(t, KeyActiveCartridge, order[0])
-	assert.Equal(t, "roles.tester.model", order[len(order)-1])
+	assert.Equal(t, "roles.steward.model", order[len(order)-1])
 	assert.Equal(t, Entry{Key: "roles.po.model", Value: "claude-opus-5-5", Source: SourceGlobal}, byKey["roles.po.model"])
 	assert.Equal(t, Entry{Key: "roles.tester.model", Value: "", Source: SourceDefault}, byKey["roles.tester.model"])
 	assert.Equal(t, Entry{Key: KeyResearch, Value: "false", Source: SourceGlobal}, byKey[KeyResearch])

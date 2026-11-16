@@ -305,6 +305,16 @@
       "key": "roles.tester.model",
       "value": "",
       "source": "default"
+    },
+    {
+      "key": "roles.steward.cartridge",
+      "value": "",
+      "source": "default"
+    },
+    {
+      "key": "roles.steward.model",
+      "value": "",
+      "source": "default"
     }
   ]
 }

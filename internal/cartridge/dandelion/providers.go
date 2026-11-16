@@ -47,6 +47,14 @@ type Provider struct {
 	// value of ConfigDirEnv when set and non-empty, else
 	// $HOME/ConfigDirFallback. Both are empty for the default home.
 	ConfigDirEnv, ConfigDirFallback string
+	// Vision is true for an account whose models are known to read images:
+	// the Claude Code accounts that run Anthropic's own models. A browse
+	// firing is judged from screenshots, so it is routed only to these.
+	// claude-deepseek and claude-ollama are Claude Code too, but in front of
+	// other model families that are not known to read images, so they stay
+	// false and never serve browse. An account added to the table serves
+	// browse only once somebody sets this.
+	Vision bool
 }
 
 // Providers is every dandelion provider id in dandelion's own order, and
@@ -54,11 +62,12 @@ type Provider struct {
 // Claude Code with another config dir (their settings.json points the CLI
 // at OpenRouter and Ollama Cloud), so launch.ts launches them exactly like
 // claude-work and so does sc. Kilo's delegated firings additionally check its
-// balance immediately before launch.
+// balance immediately before launch. Vision marks the three accounts that
+// run Anthropic models, which are the only ones a browse firing may use.
 var Providers = []Provider{
-	{ID: "claude", Driver: DriverClaude},
-	{ID: "claude-work", Driver: DriverClaude, ConfigDirEnv: "DANDELION_CLAUDE_WORK_CONFIG_DIR", ConfigDirFallback: ".claude-work"},
-	{ID: "claude-animus", Driver: DriverClaude, ConfigDirEnv: "DANDELION_CLAUDE_ANIMUS_CONFIG_DIR", ConfigDirFallback: ".claude-animus"},
+	{ID: "claude", Driver: DriverClaude, Vision: true},
+	{ID: "claude-work", Driver: DriverClaude, Vision: true, ConfigDirEnv: "DANDELION_CLAUDE_WORK_CONFIG_DIR", ConfigDirFallback: ".claude-work"},
+	{ID: "claude-animus", Driver: DriverClaude, Vision: true, ConfigDirEnv: "DANDELION_CLAUDE_ANIMUS_CONFIG_DIR", ConfigDirFallback: ".claude-animus"},
 	{ID: "claude-deepseek", Driver: DriverClaude, ConfigDirEnv: "DANDELION_CLAUDE_DEEPSEEK_CONFIG_DIR", ConfigDirFallback: ".claude-deepseek"},
 	{ID: "claude-ollama", Driver: DriverClaude, ConfigDirEnv: "DANDELION_CLAUDE_OLLAMA_CONFIG_DIR", ConfigDirFallback: ".claude-ollama"},
 	{ID: "agy", Driver: DriverAgy},
@@ -82,11 +91,12 @@ func providerByID(id string) (Provider, bool) {
 	return Provider{}, false
 }
 
-// allows reports whether p's registered driver declares native enforcement
-// for policy, or needs no restriction for read_write. Binary availability is
-// checked separately when the allowed route set is built.
+// allows reports whether p may serve policy: its registered driver declares
+// native enforcement for it (or needs no restriction for read_write), and
+// for browse the account is one whose models read images. Binary
+// availability is checked separately when the allowed route set is built.
 func (p Provider) allows(policy cartridge.ToolPolicy) bool {
-	return driverAllows(builtinDrivers, p.Driver, policy)
+	return providerServes(builtinDrivers, p, policy)
 }
 
 // configDir returns the CLAUDE_CONFIG_DIR the account launches with, or ""

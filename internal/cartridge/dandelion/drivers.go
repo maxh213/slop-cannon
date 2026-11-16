@@ -37,13 +37,16 @@ type driverCapabilities struct {
 
 // builtinDrivers is the one dispatch table. Restricted policies appear only
 // where the delegated adapter has exact native controls. agy and Grok
-// read_only stay absent because their installed-CLI canaries failed.
+// read_only stay absent because their installed-CLI canaries failed. browse
+// appears under Claude Code alone, the one adapter sc can hand a browser;
+// which of its accounts may serve it is decided per account (providerServes).
 var builtinDrivers = map[Driver]driverCapabilities{
 	DriverClaude: {
 		binary:  claude.Name,
 		factory: claude.New,
 		policies: map[cartridge.ToolPolicy]agents.EnforcementMode{
 			cartridge.ToolReadOnly:  agents.EnforceNative,
+			cartridge.ToolBrowse:    agents.EnforceNative,
 			cartridge.ToolReadExec:  agents.EnforceNative,
 			cartridge.ToolReadWrite: agents.EnforceNone,
 		},
@@ -164,10 +167,22 @@ func driverAvailable(drivers map[Driver]driverCapabilities, driver Driver) bool 
 	return err == nil
 }
 
+// providerServes is the one place that decides whether an account may serve
+// a policy. The driver must hold the policy, and a browse firing, which is
+// judged from screenshots, additionally needs an account whose models read
+// images (Provider.Vision): a driver that can be handed a browser is not
+// enough when the model behind the account cannot see what it shows.
+func providerServes(drivers map[Driver]driverCapabilities, p Provider, policy cartridge.ToolPolicy) bool {
+	if policy.AllowsBrowser() && !p.Vision {
+		return false
+	}
+	return driverAllows(drivers, p.Driver, policy)
+}
+
 func allowedProviders(providers []Provider, drivers map[Driver]driverCapabilities, policy cartridge.ToolPolicy, available func(Driver) bool) []string {
 	var out []string
 	for _, p := range providers {
-		if driverAllows(drivers, p.Driver, policy) && available(p.Driver) {
+		if providerServes(drivers, p, policy) && available(p.Driver) {
 			out = append(out, p.ID)
 		}
 	}

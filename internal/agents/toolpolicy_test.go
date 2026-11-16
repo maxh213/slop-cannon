@@ -93,6 +93,7 @@ func TestToolPolicyForRoleAndTask(t *testing.T) {
 			domain.RolePO:       cartridge.ToolReadOnly,
 			domain.RoleEngineer: cartridge.ToolReadWrite,
 			domain.RoleTester:   cartridge.ToolReadExec,
+			domain.RoleSteward:  cartridge.ToolBrowse,
 		} {
 			got, err := agents.PolicyForRole(role)
 			require.NoError(t, err, role)
@@ -122,6 +123,9 @@ func TestToolPolicyForRoleAndTask(t *testing.T) {
 			{events.TaskReview, domain.RoleTester, cartridge.ToolReadExec},
 			{events.TaskEvaluatePushback, domain.RoleTester, cartridge.ToolReadExec},
 			{events.TaskReviewPR, domain.RoleTester, cartridge.ToolReadExec},
+			{events.TaskAudit, domain.RoleSteward, cartridge.ToolBrowse},
+			{events.TaskUXPlanReview, domain.RoleSteward, cartridge.ToolReadOnly},
+			{events.TaskVisualReview, domain.RoleSteward, cartridge.ToolBrowse},
 		}
 		require.Len(t, agents.PolicyTasks(), len(cases), "every declared task is covered by this table")
 		for _, c := range cases {
@@ -549,4 +553,121 @@ func TestToolPolicyEnforcementString(t *testing.T) {
 
 	bare := agents.Enforcement{Cartridge: "future-cli", Policy: cartridge.ToolReadOnly, Mode: agents.EnforceCopyWorktree}
 	assert.Equal(t, "future-cli read_only: copy_worktree", bare.String())
+}
+
+// TestStewardBrowsePolicy pins the browse policy where roles, tasks and
+// adapters meet: the steward's two browser tasks run under it and its plan
+// review does not, an adapter with no tool controls is refused rather than
+// degraded to a copied worktree, and the mock holds it like read_only (no
+// writes, no commands) so orchestrator tests can fire it.
+func TestStewardBrowsePolicy(t *testing.T) {
+	t.Parallel()
+
+	t.Run("the steward's tasks", func(t *testing.T) {
+		t.Parallel()
+		for task, want := range map[events.Task]cartridge.ToolPolicy{
+			events.TaskAudit:        cartridge.ToolBrowse,
+			events.TaskVisualReview: cartridge.ToolBrowse,
+			events.TaskUXPlanReview: cartridge.ToolReadOnly,
+		} {
+			p, err := agents.Policy(domain.RoleSteward, task)
+			require.NoError(t, err, task)
+			assert.Equal(t, want, p, task)
+			for _, other := range []domain.Role{domain.RolePO, domain.RoleEngineer, domain.RoleTester} {
+				_, err := agents.Policy(other, task)
+				require.ErrorIs(t, err, domain.ErrUnknownValue, "%s is the steward's task, not the %s's", task, other)
+			}
+		}
+		// plan_review is the product owner's reconciliation of its own
+		// candidates; the steward's review of a plan is a task of its own.
+		_, err := agents.Policy(domain.RoleSteward, events.TaskPlanReview)
+		require.ErrorIs(t, err, domain.ErrUnknownValue)
+		assert.Contains(t, err.Error(), `belongs to role "po"`)
+		// No other role ever runs under browse.
+		for _, task := range agents.PolicyTasks() {
+			role, err := agents.RoleForTask(task)
+			require.NoError(t, err)
+			p, err := agents.PolicyForTask(task)
+			require.NoError(t, err)
+			if p == cartridge.ToolBrowse {
+				assert.Equal(t, domain.RoleSteward, role, task)
+			}
+		}
+	})
+
+	t.Run("a browse spec needs its browser", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		spec := toolPolicySpec(dir, "walk the flows")
+		require.NoError(t, agents.ApplyPolicy(&spec, domain.RoleSteward, events.TaskAudit))
+		assert.Equal(t, cartridge.ToolBrowse, spec.ToolPolicy)
+		require.ErrorContains(t, spec.Validate(), "has no browser settings")
+		spec.Browser = &cartridge.Browser{
+			Command: config.DefaultBrowserCommand(), Origin: "http://127.0.0.1:43117",
+			ScreenshotDir: filepath.Join(dir, "shots"), Viewports: []string{"1280x800"}, ConfigDir: dir,
+		}
+		require.NoError(t, spec.Validate())
+	})
+
+	t.Run("an adapter with no tool controls is refused, not copied", func(t *testing.T) {
+		t.Parallel()
+		bare := toolPolicyBare{name: "future-cli"}
+		en, err := agents.EnforcementFor(bare, cartridge.ToolBrowse)
+		require.ErrorIs(t, err, cartridge.ErrBrowseUnsupported)
+		assert.Equal(t, `agents: cartridge "future-cli" refused tool policy browse: future-cli: browse is unavailable: sc can give a browser only to Claude Code`, err.Error())
+		assert.Empty(t, en.Mode, "a copied worktree gives no browser and confines none")
+
+		_, err = agents.EnforcementForFiring(bare, domain.RoleSteward, events.TaskVisualReview)
+		require.ErrorIs(t, err, cartridge.ErrBrowseUnsupported)
+		// The steward's plan review needs no browser, so it degrades like
+		// any other read_only firing.
+		en, err = agents.EnforcementForFiring(bare, domain.RoleSteward, events.TaskUXPlanReview)
+		require.NoError(t, err)
+		assert.Equal(t, agents.EnforceCopyWorktree, en.Mode)
+	})
+
+	t.Run("an adapter's own refusal is passed on", func(t *testing.T) {
+		t.Parallel()
+		d := toolPolicyDeclaring{
+			toolPolicyBare: toolPolicyBare{name: "declaring"},
+			err:            cartridge.RefuseBrowse("declaring"),
+		}
+		_, err := agents.EnforcementFor(d, cartridge.ToolBrowse)
+		require.ErrorIs(t, err, cartridge.ErrBrowseUnsupported)
+		assert.Contains(t, err.Error(), `cartridge "declaring" refused tool policy browse`)
+	})
+
+	t.Run("the mock holds browse like read_only", func(t *testing.T) {
+		t.Parallel()
+		s := mock.NewScenario("browse attempt")
+		s.Otherwise("write and run").Say("looking").
+			Write("sc-tool-policy.txt", "written\n").
+			Exec("touch", "sc-tool-policy-exec.txt").
+			Output("done")
+		a := toolPolicyMock(t, mock.Name, s)
+		en, err := agents.EnforcementFor(a, cartridge.ToolBrowse)
+		require.NoError(t, err)
+		assert.True(t, en.Native())
+
+		dir := t.TempDir()
+		state := t.TempDir()
+		spec := toolPolicySpec(dir, "walk the flows")
+		require.NoError(t, agents.ApplyPolicy(&spec, domain.RoleSteward, events.TaskAudit))
+		spec.Browser = &cartridge.Browser{
+			Command: config.DefaultBrowserCommand(), Origin: "http://127.0.0.1:43117",
+			ScreenshotDir: filepath.Join(state, "shots"), Viewports: []string{"1280x800"}, ConfigDir: state,
+		}
+		evs, _ := toolPolicyRun(t, a, spec)
+		refusals := 0
+		for _, ev := range evs {
+			if ev.Kind == cartridge.EventToolResult && ev.IsError {
+				refusals++
+				assert.Contains(t, ev.Output, "tool policy browse forbids")
+			}
+		}
+		assert.Equal(t, 2, refusals, "the write and the command must both be refused: %v", evs)
+		left, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		assert.Empty(t, left, "browse must leave nothing in the worktree")
+	})
 }

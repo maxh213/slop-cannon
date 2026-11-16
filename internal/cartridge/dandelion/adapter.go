@@ -237,7 +237,7 @@ func (a *Adapter) providerByID(id string) (Provider, bool) {
 // because the router printed it before that change.
 func (a *Adapter) routeUsable(p Provider, allowed []string, policy cartridge.ToolPolicy) bool {
 	return slices.Contains(allowed, p.ID) &&
-		driverAllows(a.drivers, p.Driver, policy) && driverAvailable(a.drivers, p.Driver)
+		providerServes(a.drivers, p, policy) && driverAvailable(a.drivers, p.Driver)
 }
 
 type policyDriver struct {
@@ -258,6 +258,12 @@ func (a *Adapter) policyDrivers(policy cartridge.ToolPolicy) []policyDriver {
 		if _, ok := capabilities.policyMode(policy); !ok {
 			continue
 		}
+		if !providerServes(a.drivers, provider, policy) {
+			// The driver holds the policy but this account may not serve it
+			// (browse on an account whose models do not read images); a
+			// later account of the same driver may.
+			continue
+		}
 		seen[provider.Driver] = true
 		out = append(out, policyDriver{driver: provider.Driver, capabilities: capabilities})
 	}
@@ -267,6 +273,8 @@ func (a *Adapter) policyDrivers(policy cartridge.ToolPolicy) []policyDriver {
 // ToolPolicyEnforcement resolves the same driver policy declarations used by
 // Allowed and routeUsable. Every driver eligible for a restricted policy must
 // confirm native enforcement; EnforceNone is accepted only for read_write.
+// browse is held by Claude Code alone and served only by its accounts whose
+// models read images (providerServes).
 func (a *Adapter) ToolPolicyEnforcement(p cartridge.ToolPolicy) (agents.Enforcement, error) {
 	if !p.Valid() {
 		return agents.Enforcement{}, fmt.Errorf("%w: tool policy %q", domain.ErrUnknownValue, string(p))
@@ -311,7 +319,17 @@ func (a *Adapter) ToolPolicyEnforcement(p cartridge.ToolPolicy) (agents.Enforcem
 		}
 	}
 	aggregate.Cartridge = a.name
-	if len(drivers) == 1 {
+	if p.AllowsBrowser() {
+		// The driver alone does not say which accounts: only some of
+		// Claude Code's may serve a browse firing.
+		var ids []string
+		for _, provider := range a.providers {
+			if providerServes(a.drivers, provider, p) {
+				ids = append(ids, provider.ID)
+			}
+		}
+		aggregate.Detail = fmt.Sprintf("routed only to accounts whose models read images (%s); %s", strings.Join(ids, ", "), aggregate.Detail)
+	} else if len(drivers) == 1 {
 		aggregate.Detail = "routed to " + details[0] + " only; " + aggregate.Detail
 	} else {
 		aggregate.Controls = nil
@@ -372,7 +390,7 @@ func (a *Adapter) Run(ctx context.Context, spec cartridge.RunSpec) (cartridge.Se
 			switch {
 			case a.isBenched(r.Account):
 				msg = fmt.Sprintf("dandelion routed to %q (%s), which failed recently and is benched", r.Account, r)
-			case known && driverAllows(a.drivers, p.Driver, spec.ToolPolicy) && !driverAvailable(a.drivers, p.Driver):
+			case known && providerServes(a.drivers, p, spec.ToolPolicy) && !driverAvailable(a.drivers, p.Driver):
 				msg = fmt.Sprintf("dandelion routed to %q (%s), which needs %s on PATH", r.Account, r, a.drivers[p.Driver].binary)
 			case known && p.Driver != DriverNone:
 				msg = fmt.Sprintf("dandelion routed to %q (%s), which cannot hold %s", r.Account, r, spec.ToolPolicy)
