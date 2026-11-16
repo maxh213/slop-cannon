@@ -480,8 +480,13 @@ earlier invocations already spent; a resume over a crossed cap grants one more
 budget's worth, exactly as clearing a pause in the TUI does, and then stops
 again. If a run really needs more than that, `b` in the TUI raises the cap of
 the live run; otherwise raise `limits.max_tokens` (or `limits.max_cost_usd`)
-and start a new run — a resumed run behaves by the configuration it was
-started with (P6-11).
+in the config file and resume: `[limits]` is read again on every `--resume`,
+and the new cap is held against everything the run has already spent.
+
+The spend is recorded whether or not a cap is set. `sc status` prints it as
+the `spend` row for a live, finished or crashed run, so a run that started
+with no cap can be given one later from a number you have seen, and that cap
+then applies to the whole run rather than to what it spends from then on.
 
 ## Warnings the run prints
 

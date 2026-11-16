@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -290,4 +292,127 @@ func TestRunControllerRaisesTheLiveBudget(t *testing.T) {
 	// A run with no cap at all says so rather than pretending.
 	none := &runController{budget: orchestrator.NewRunBudget(orchestrator.RunBudgetOptions{})}
 	require.ErrorIs(t, none.SetBudget(context.Background(), 1000), orchestrator.ErrNoBudget)
+}
+
+// runSpendSummary reads the `spend` row of the summary a run printed: the
+// tokens and the session count.
+func runSpendSummary(t *testing.T, stderr string) (tokens int64, sessions int) {
+	t.Helper()
+	m := regexp.MustCompile(`(?m)^spend +(\d+) tokens, over (\d+) sessions?$`).FindStringSubmatch(stderr)
+	require.NotNil(t, m, "the summary has no spend row:\n%s", stderr)
+	tokens, err := strconv.ParseInt(m[1], 10, 64)
+	require.NoError(t, err)
+	sessions, err = strconv.Atoi(m[2])
+	require.NoError(t, err)
+	return tokens, sessions
+}
+
+// runBudgetActed lists everything in the run log of the last run of repo
+// that only a budget acting produces: a warning from the limits source (the
+// banner and the resume notices) and a pause of the run.
+func runBudgetActed(t *testing.T, repo string) []string {
+	t.Helper()
+	evs, err := orchestrator.ReadEventLog(config.RunDir(repo, string(runLatestID(t, repo))))
+	require.NoError(t, err)
+	var acted []string
+	for _, ev := range evs {
+		switch e := ev.(type) {
+		case events.Warning:
+			if e.Source == orchestrator.SourceLimits {
+				acted = append(acted, "warning: "+e.Message)
+			}
+		case events.RunPaused:
+			acted = append(acted, "the run was paused")
+		}
+	}
+	return acted
+}
+
+// TestRunRecordsSpendWithoutACap is P9-37, fired for real: a run with
+// neither `limits.max_tokens` nor `limits.max_cost_usd` still records what
+// every session spent.
+//
+// It used to record nothing. The budget's meters were only installed under
+// a cap, so the run this was found on ended three weeks and 3,722 agent
+// sessions later with state.json saying `"firings": 0`, and a resume of it
+// had nothing to carry. The summary is held to the same numbers, once: it
+// keeps a tally of its own beside the budget's, and reading both would count
+// every session twice.
+func TestRunRecordsSpendWithoutACap(t *testing.T) {
+	env := runFireSetup(t, false)
+	sc := runFireScenario()
+	pinned := map[string]int{"plan": 100, "engineer": 1000, "tester": 10}
+	for _, r := range sc.Rules {
+		if n, ok := pinned[r.Name]; ok {
+			r.Usage(cartridge.Usage{InputTokens: n})
+		}
+	}
+	require.NoError(t, sc.WriteFile(env.Scenario))
+
+	stdout, stderr, code := runFireExec(t, env.Repo.Dir, "-m", runFireBrief,
+		"--headless", "--cartridge", "mock")
+	require.Equal(t, 0, code, "stdout:\n%s\nstderr:\n%s", stdout, stderr)
+	require.Contains(t, stdout, "run finished: completed")
+	require.Empty(t, runBudgetActed(t, env.Repo.Dir),
+		"with no cap, recording never warns, pauses or holds anything back")
+
+	// One plan, one engineer and one tester per lens, each fired once.
+	fired := strings.Count(stdout, "fired ")
+	wantTokens := int64(100 + 1000 + 10*len(domain.Lenses()))
+	require.Equal(t, 2+len(domain.Lenses()), fired, stdout)
+	require.Equal(t, fired, runBudgetSummary(t, env.Repo.Dir).Fired,
+		"the run log counts the sessions the screen showed")
+
+	id := runLatestID(t, env.Repo.Dir)
+	st, err := orchestrator.LoadState(config.RunDir(env.Repo.Dir, string(id)))
+	require.NoError(t, err)
+	require.Positive(t, st.Spent().Spend.Firings, "an uncapped run recorded no session at all")
+	require.Equal(t, orchestrator.BudgetState{
+		Spend: orchestrator.Spend{Tokens: wantTokens, Firings: fired}, Grants: 1,
+	}, st.Spent(), "state.json carries every session the run fired, once")
+
+	tokens, sessions := runSpendSummary(t, stderr)
+	require.Equal(t, fired, sessions, "the summary counts each session fired once, not twice")
+	require.Equal(t, wantTokens, tokens)
+
+	// `sc status` reads the same file.
+	statusOut, statusErr, statusCode := runExec(t, "--repo", env.Repo.Dir, "status", "--live=false")
+	require.Equal(t, 0, statusCode, statusErr)
+	require.Regexp(t, fmt.Sprintf(`(?m)^spend +1,1\d\d tokens over %d sessions$`, fired), statusOut)
+
+	// A resume with no cap carries the spend on instead of starting again
+	// at zero, in the state file and in the summary alike.
+	stdout, stderr, code = runFireExec(t, env.Repo.Dir, "--resume", "--headless", "--cartridge", "mock")
+	require.Equal(t, 0, code, "stdout:\n%s\nstderr:\n%s", stdout, stderr)
+	require.Equal(t, id, runLatestID(t, env.Repo.Dir), "the resume must be of the same run")
+	require.Empty(t, runBudgetActed(t, env.Repo.Dir),
+		"carrying a spend across a resume is not crossing a budget when there is none")
+
+	again := strings.Count(stdout, "fired ")
+	st, err = orchestrator.LoadState(config.RunDir(env.Repo.Dir, string(id)))
+	require.NoError(t, err)
+	require.Equal(t, fired+again, st.Spent().Spend.Firings,
+		"the resumed run adds its sessions to the ones it inherited")
+	require.GreaterOrEqual(t, st.Spent().Spend.Tokens, wantTokens)
+	tokens, sessions = runSpendSummary(t, stderr)
+	require.Equal(t, st.Spent().Spend.Firings, sessions,
+		"the resumed run's summary is the whole run's, counted once")
+	require.Equal(t, st.Spent().Spend.Tokens, tokens)
+	carried := st.Spent().Spend.Tokens
+
+	// A cap added afterwards is held against everything the run has already
+	// spent: `[limits]` is read again on a resume, the spend comes out of
+	// state.json, and the resume earns the grant a resume over a crossed
+	// cap always has.
+	cfg, err := os.ReadFile(config.GlobalPath())
+	require.NoError(t, err)
+	configWriteFile(t, config.GlobalPath(), string(cfg)+"\n[limits]\nmax_tokens = 500\n")
+	stdout, stderr, code = runFireExec(t, env.Repo.Dir, "--resume", "--headless", "--cartridge", "mock")
+	require.Equal(t, 0, code, "stdout:\n%s\nstderr:\n%s", stdout, stderr)
+	require.Equal(t, id, runLatestID(t, env.Repo.Dir), "the resume must be of the same run")
+	require.Equal(t, []string{fmt.Sprintf(
+		"warning: the run was resumed over its budget: it carries the %d tokens of its earlier sessions, "+
+			"and will stop again at 1500 tokens", carried)},
+		runBudgetActed(t, env.Repo.Dir),
+		"the cap added later starts from the spend the uncapped invocations recorded")
 }

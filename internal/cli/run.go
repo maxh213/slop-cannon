@@ -1268,6 +1268,10 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 	// [orchestrator.New] read it out of state.json — so `limits.max_tokens`
 	// and `limits.max_cost_usd` cap the run rather than one `sc run`, and
 	// UseBudget writes it back on every transition.
+	//
+	// P9-37: the budget is built, fed and persisted whether or not a cap is
+	// set. It is the run's ledger, and only its gating (Work, Stop) waits
+	// for a cap.
 	budget := orchestrator.NewRunBudget(orchestrator.RunBudgetOptions{
 		Limits: limits, Mode: rc.Run.Mode, Run: run, Host: run, Logger: logger,
 		Restore: run.State().Spent(),
@@ -1770,9 +1774,17 @@ func newRunPlanReviewer(ctx context.Context, sel *cartridge.Selector, rc *config
 	}, nil
 }
 
-// runSpend totals what the run's agents cost. The P9-01 budget meters the
-// same numbers, but only when a cap is configured; the final summary wants
-// them either way, so this chains onto the same hook.
+// runSpend totals what the run's agents cost, for the final summary.
+//
+// The run budget meters the same sessions, with or without a cap, and is
+// what state.json and `sc status` report (P9-37). The two totals agree
+// because they count by one rule and never read each other while the run is
+// live: this one starts from what state.json held when the run was
+// assembled ([runSpend.carry]) and adds each session of this process once,
+// through hooks of its own on the same seams ([runSpend.meter],
+// [runSpend.meterPlan], [runSpend.Record]). Adding the budget's live total
+// on top of that would count every session of this process twice.
+// TestRunRecordsSpendWithoutACap holds the summary to state.json.
 type runSpend struct {
 	mu      sync.Mutex
 	usage   cartridge.Usage
@@ -1791,8 +1803,12 @@ func (s *runSpend) carry(prior orchestrator.Spend) {
 	s.prior = prior
 }
 
-// meter wraps a firing planner so every session that finishes and decodes
-// adds its usage to the total.
+// meter wraps a firing planner so every session adds its usage to the
+// total: the ones that finished and decoded, and — as
+// [orchestrator.RunBudget.MeterFiring] counts them (P9-13) — the attempts
+// that crashed, timed out or were killed after the cartridge had reported
+// what they spent. Counting only the first kind made the summary's total
+// smaller than the one state.json and `sc status` carry for the same run.
 func (s *runSpend) meter(inner orchestrator.FiringPlanner) orchestrator.FiringPlanner {
 	if inner == nil {
 		return nil
@@ -1809,6 +1825,15 @@ func (s *runSpend) meter(inner orchestrator.FiringPlanner) orchestrator.FiringPl
 				return prev(payload, tr)
 			}
 			return nil
+		}
+		prevSpent := af.Spent
+		af.Spent = func(tr agents.Transcript) {
+			if orchestrator.UsageReported(tr.Usage) {
+				s.add(tr.Usage)
+			}
+			if prevSpent != nil {
+				prevSpent(tr)
+			}
 		}
 		return af, nil
 	})

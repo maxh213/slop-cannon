@@ -710,9 +710,14 @@ func TestARunWithNoBudgetGatesNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		b    *RunBudget
+		// meters is whether the budget records what a session spent. Only a
+		// nil budget does not: one with no caps is still the run's ledger
+		// (P9-37), which is the half of this test that used to assert the
+		// opposite.
+		meters bool
 	}{
-		{"a nil budget", nil},
-		{"a budget with no caps", NewRunBudget(RunBudgetOptions{})},
+		{"a nil budget", nil, false},
+		{"a budget with no caps", NewRunBudget(RunBudgetOptions{}), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -730,18 +735,165 @@ func TestARunWithNoBudgetGatesNothing(t *testing.T) {
 			if err != nil {
 				t.Fatalf("PlanFiring: %v", err)
 			}
-			if af.Result != nil {
-				t.Error("a budget with no caps installed a meter")
+			if got := af.Result != nil; got != tc.meters {
+				t.Errorf("MeterPlanner installed a Result meter = %v, want %v", got, tc.meters)
 			}
+			if got := af.Spent != nil; got != tc.meters {
+				t.Errorf("MeterPlanner installed a Spent meter = %v, want %v", got, tc.meters)
+			}
+			// A fresh firing, so the hooks found are MeterFiring's own.
+			af = AgentFiring{}
 			tc.b.MeterFiring(&af)
-			if af.Result != nil {
-				t.Error("MeterFiring installed a meter without a cap")
+			if got := af.Result != nil; got != tc.meters {
+				t.Errorf("MeterFiring installed a Result meter = %v, want %v", got, tc.meters)
+			}
+			if got := af.Spent != nil; got != tc.meters {
+				t.Errorf("MeterFiring installed a Spent meter = %v, want %v", got, tc.meters)
 			}
 			tc.b.Record(cartridge.Usage{InputTokens: 1_000_000, CostUSD: 999, HasCost: true})
 			if tc.b.Tripped() || tc.b.Exceeded() || tc.b.Banner() != "" || tc.b.Summary() != "" {
 				t.Error("a budget with no caps fired")
 			}
 		})
+	}
+}
+
+// TestRunBudgetMetersWithoutACap is P9-37: the budget is the run's ledger
+// whether or not a cap is set. Every metering path used to hand its inner
+// part straight back unless `limits.max_tokens` or `limits.max_cost_usd`
+// was configured, so an uncapped run of 3,722 agent sessions ended with
+// state.json saying it had spent nothing over none.
+//
+// Each session below goes in by a different door — a finished firing, a
+// failed attempt, the planning product owner, the directly metered plan
+// judge — so putting the cap check back on any one of them loses a session
+// here.
+func TestRunBudgetMetersWithoutACap(t *testing.T) {
+	t.Parallel()
+	b, p, h := limBudget(t, domain.RunModeAutopilot, 0, 0)
+	if b.Enabled() {
+		t.Fatal("a budget with no caps says it is enabled")
+	}
+
+	usage := func(in, out int) agents.Transcript {
+		return agents.Transcript{Usage: cartridge.Usage{InputTokens: in, OutputTokens: out}}
+	}
+	planner := b.MeterPlanner(FiringPlannerFunc(func(context.Context, Firing) (AgentFiring, error) {
+		return AgentFiring{Agent: domain.Agent{ID: "eng-b-1-r1"}}, nil
+	}))
+	fire := func() AgentFiring {
+		t.Helper()
+		af, err := planner.PlanFiring(t.Context(), Firing{})
+		if err != nil {
+			t.Fatalf("PlanFiring: %v", err)
+		}
+		if af.Result == nil || af.Spent == nil {
+			t.Fatal("a budget with no caps installed no meter on the firing")
+		}
+		return af
+	}
+
+	// 1: a session that finished and decoded.
+	if err := fire().Result(nil, usage(300, 100)); err != nil {
+		t.Fatalf("Result: %v", err)
+	}
+	// 2: an attempt that crashed after spending something (P9-13).
+	fire().Spent(usage(150, 50))
+	// An attempt the cartridge reported nothing for is not a session.
+	fire().Spent(agents.Transcript{})
+	// 3: the planning product owner, which no firing planner sees (P9-17).
+	runner := b.MeterPlanRunner(PlanRunnerFunc(func(context.Context, Firing, agents.PlanRequest) (domain.Plan, agents.Transcript, error) {
+		return domain.Plan{Brief: "planned"}, usage(700, 300), nil
+	}))
+	if _, _, err := runner.RunPlan(t.Context(), Firing{}, agents.PlanRequest{}); err != nil {
+		t.Fatalf("RunPlan: %v", err)
+	}
+	// 4: a firing somebody built by hand and metered directly.
+	af := AgentFiring{Agent: domain.Agent{ID: "po-arb"}}
+	b.MeterFiring(&af)
+	if af.Result == nil {
+		t.Fatal("MeterFiring installed no hook without a cap")
+	}
+	if err := af.Result(nil, agents.Transcript{Usage: cartridge.Usage{InputTokens: 400, CostUSD: 0.75, HasCost: true}}); err != nil {
+		t.Fatalf("Result: %v", err)
+	}
+	// 5: the plan judge, which reports its usage straight to Record.
+	b.Record(cartridge.Usage{InputTokens: 500, OutputTokens: 100, CostUSD: 0.5, HasCost: true})
+
+	const sessions, tokens = 5, 400 + 200 + 1000 + 400 + 600
+	want := Spend{Tokens: tokens, CostUSD: 1.25, HasCost: true, Firings: sessions}
+	snap := b.Snapshot()
+	if snap.Spend != want {
+		t.Fatalf("Snapshot.Spend = %+v, want %+v", snap.Spend, want)
+	}
+	if snap.Grants != 1 {
+		t.Errorf("Snapshot.Grants = %d, want the 1 every run starts with", snap.Grants)
+	}
+
+	// Recording is all it did: nothing was paused, announced or held back.
+	if got := p.pauses(); len(got) != 0 {
+		t.Errorf("the run was paused without a cap: %v", got)
+	}
+	h.mu.Lock()
+	published := len(h.events)
+	h.mu.Unlock()
+	if published != 0 {
+		t.Errorf("a budget with no caps published %d events, want none", published)
+	}
+	if b.Tripped() || b.Exceeded() || b.Banner() != "" || b.Reason() != "" || b.Summary() != "" {
+		t.Error("a budget with no caps fired")
+	}
+	work := limWork{{Kind: DemandPlan}, {Kind: DemandImplement, Bead: "b-1"}}
+	if ds, err := b.Work(work).Demands(t.Context()); err != nil || len(ds) != len(work) {
+		t.Errorf("Demands = (%d, %v), want all %d: new work is never held back without a cap", len(ds), err, len(work))
+	}
+
+	// A resume with no cap carries on from the same totals.
+	p2, h2 := &limPauser{}, &limHost{}
+	next := NewRunBudget(RunBudgetOptions{Mode: domain.RunModeAutopilot, Run: p2, Host: h2, Restore: snap})
+	if got := next.Snapshot(); got != snap {
+		t.Fatalf("a restored budget snapshots %+v, want the %+v it was given", got, snap)
+	}
+	next.Record(cartridge.Usage{InputTokens: 60, OutputTokens: 40})
+	want.Tokens, want.Firings = tokens+100, sessions+1
+	if got := next.Snapshot(); got.Spend != want || got.Grants != 1 {
+		t.Errorf("after one more session the resumed budget snapshots %+v, want %+v and 1 grant", got, want)
+	}
+	if got := h2.warnings(); len(got) != 0 || len(p2.pauses()) != 0 || next.Tripped() {
+		t.Errorf("a resumed budget with no caps warned (%v), paused (%v) or tripped", got, p2.pauses())
+	}
+
+	// A cap added later applies to everything already spent, through the
+	// grant a resume over a crossed cap has always earned: enough budgets'
+	// worth to put the spend under the ceiling again, announced once.
+	p3, h3 := &limPauser{}, &limHost{}
+	capped := NewRunBudget(RunBudgetOptions{
+		Limits: config.Limits{MaxTokens: 1000}, Mode: domain.RunModeAutopilot,
+		Run: p3, Host: h3, Restore: snap,
+	})
+	if got := capped.Spent(); got != snap.Spend {
+		t.Fatalf("the capped resume starts at %+v, want the %+v the uncapped run spent", got, snap.Spend)
+	}
+	if got := capped.Grants(); got != 3 {
+		t.Errorf("Grants = %d, want 3: what it takes to put %d tokens under a 1000-token cap", got, tokens)
+	}
+	if capped.Tripped() {
+		t.Error("the capped resume holds new work back before it has spent anything")
+	}
+	if ds, err := capped.Work(work).Demands(t.Context()); err != nil || len(ds) != len(work) {
+		t.Errorf("Demands = (%d, %v), want all %d", len(ds), err, len(work))
+	}
+	warned := h3.warnings()
+	if len(warned) != 1 || !strings.Contains(warned[0], "resumed over its budget") ||
+		!strings.Contains(warned[0], "2600 tokens") || !strings.Contains(warned[0], "3000 tokens") {
+		t.Fatalf("warnings = %v, want one notice naming the 2600 tokens carried and the 3000-token ceiling", warned)
+	}
+	capped.Record(cartridge.Usage{InputTokens: 400})
+	if !capped.Tripped() {
+		t.Error("the cap added later never fired: the uncapped spend was not counted towards it")
+	}
+	if got := p3.pauses(); len(got) != 1 || got[0] != PauseReasonTokenCap {
+		t.Errorf("pauses = %v, want one %q", got, PauseReasonTokenCap)
 	}
 }
 

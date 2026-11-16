@@ -194,6 +194,15 @@ next version's entry.
 
 ### Fixed
 
+- A run records what it spends whether or not a cap is set. With neither
+  `limits.max_tokens` nor `limits.max_cost_usd` configured nothing was
+  metered, so a three-week run of 3,722 agent sessions ended with a recorded
+  spend of zero. Every finished session is now counted into `state.json`
+  and carried across `--resume`, and `sc status` shows it for a live,
+  finished or crashed run: a `spend` row (`1,204,331 tokens, $12.40 over 87
+  sessions`, the cost only when a cartridge reports one) and a `spend`
+  object in `--json`. The caps themselves are unchanged and still opt-in;
+  one added later is held against everything the run has already spent.
 - A resumed run no longer starts a bead whose blockers are still open. An
   open bead with no comments to replay used to be handed straight to an
   engineer; it now waits until `bd ready` lists it, like every other bead.
