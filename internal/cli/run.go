@@ -633,6 +633,16 @@ func fireCannon(cmd *cobra.Command, gopts GlobalOptions, rc *config.RunConfig) e
 		}
 	}
 
+	// The UX steward looks at the app in a browser. A run whose enabled
+	// steward could never do that (a cartridge that cannot be handed a
+	// browser, a flows file that is gone) is refused here, before anything
+	// is built or locked, with the same numbered fix list as every other
+	// startup failure. The [steward] table is effective configuration, so a
+	// resume is checked against what the files say now.
+	if err := stewardPreflight(rc.Effective); err != nil {
+		return StartupFailure(cmd.Context(), stderr, rc.Run.RepoPath, err)
+	}
+
 	// P9-04: refuse a repository another sc is firing at before anything is
 	// built, and hand the same policy to the run so Start re-applies it.
 	// --force is the only way past a live lock, or past one written on

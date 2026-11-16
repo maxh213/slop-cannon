@@ -379,6 +379,8 @@ type File struct {
 	ConventionalPRTitles *bool `toml:"conventional_pr_titles,omitempty"`
 	// Limits holds the feedback-loop and budget limits (D-08, D-18).
 	Limits LimitsFile `toml:"limits,omitempty"`
+	// Steward is the UX steward's table; see steward.go.
+	Steward StewardFile `toml:"steward,omitempty"`
 	// Cartridges are the configured subscriptions, keyed by name (global only).
 	Cartridges map[string]Cartridge `toml:"cartridges,omitempty"`
 	// Roles are per-role cartridge overrides keyed by role name (D-12).
@@ -496,6 +498,8 @@ type Config struct {
 	Nice int `json:"nice"`
 	// Limits are the feedback-loop and budget limits.
 	Limits Limits `json:"limits"`
+	// Steward is the UX steward's configuration ([steward]); off by default.
+	Steward Steward `json:"steward"`
 	// Roles maps a role to the cartridge it should use (D-12); roles absent
 	// from the map use ActiveCartridge.
 	Roles map[domain.Role]string `json:"roles"`
@@ -555,6 +559,7 @@ func Defaults() Config {
 			MaxPlanRejections: DefaultMaxPlanRejections,
 			MaxPlanFailures:   DefaultMaxPlanFailures,
 		},
+		Steward:              DefaultSteward(),
 		Roles:                map[domain.Role]string{},
 		RoleModels:           map[domain.Role]string{},
 		Research:             DefaultResearch,

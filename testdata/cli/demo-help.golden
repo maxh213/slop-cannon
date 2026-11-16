@@ -1,0 +1,33 @@
+Serve the repository's app for a person to look at, the way sc serves it
+for the UX steward: steward.serve_command is run with "sh -c" in the copy
+being served, with SC_UX_PORT, SC_UX_BASE_URL, SC_UX_ID and SC_UX_KIND=demo
+added to your environment. sc waits until steward.ready_path answers 2xx,
+prints the base URL, and keeps the app running until you interrupt it.
+
+Without a bead id it serves the default branch: a throwaway copy of its tip
+(the remote's tip when the repository has a remote, after a fetch), made
+outside the repository and removed afterwards. With a bead id it serves
+that bead's worktree from the most recent run, when the worktree is still
+there, and the default branch otherwise.
+
+It needs only steward.serve_command; the steward does not have to be
+enabled. If the app does not answer within steward.serve_timeout, sc stops
+it, prints the end of what it printed and exits 1.
+
+Usage:
+  sc demo [BEAD-ID] [flags]
+
+Examples:
+  sc demo
+  sc demo sc-1a2b
+  sc demo --repo ./my-project --json
+
+Flags:
+  -h, --help   help for demo
+
+Global Flags:
+      --global      read and write the global config only, not the repo config
+      --json        print machine-readable JSON instead of text
+      --no-color    disable colour output (also honours NO_COLOR)
+      --repo PATH   target repository PATH (default ".")
+  -v, --verbose     enable debug logging

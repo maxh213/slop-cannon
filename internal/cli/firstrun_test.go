@@ -1047,6 +1047,9 @@ var tsExemptMessages = map[string]string{
 	"read config: …":                                              "names the step; the message is the OS error's",
 	"migrate config from schema … to …: …":                        "names the step; the wrapped error is the migration's own",
 	"--ammo …: …":                                                 "names the flag; the wrapped error is the documented `ammo must be at least 3`",
+
+	// sc demo.
+	"…; set it under [steward] in …": "decorates the documented `sc demo needs steward.serve_command` with the file the key belongs in",
 }
 
 // tsSentinel is one Err… = errors.New("…") declaration found in the source.
@@ -2277,6 +2280,13 @@ var tsExemptDetails = map[string]string{
 	"ignores .env":                               "the .gitignore row passing",
 	"embedded: bd runs Dolt in-process, so the standalone dolt CLI is not needed":                                         "the dolt row passing, saying why the dolt on the machine is irrelevant (P1-15)",
 	"embedded: bd runs Dolt in-process, so the standalone dolt CLI is not needed (from metadata.json; bd context failed)": "the same row passing on what .beads/metadata.json says, because bd could not answer",
+
+	// The steward rows passing (they appear only while steward.enabled is
+	// true).
+	"… (ready when … answers 2xx, within …)":                    "the steward:serve row passing: the serve command, and how sc will know the app is up",
+	"… readable: …":                                             "the steward:flows or steward:principles row passing, naming the files",
+	"… (named by --executable-path in steward.browser_command)": "the steward:chromium row passing on a browser the configuration names itself",
+	"… can be given a browser (…)":                              "the steward:cartridge row passing, naming the cartridge and how it holds the browse policy",
 }
 
 // tsDetails returns the Detail of every doctor row, rendered the way

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversation · Workspace</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><a href="index.html">Workspace</a></header>
+<main>
+<div class="thread">
+
+<div class="message person">Make me a spreadsheet for tracking tasks</div>
+<div class="actions person" aria-label="Actions for your message">
+<button type="button">Branch from here</button>
+<button type="button">Repeat on a schedule</button>
+<time>14:42</time>
+</div>
+
+<div class="message assistant">
+Here is an editable task-tracking spreadsheet.
+<a class="card" href="object.html"><small>TABLE</small><strong>Task tracker</strong>v1 · Created</a>
+</div>
+<div class="actions" aria-label="Actions for this reply, first row">
+<span class="label">worked 15s</span>
+<button type="button">Copy</button>
+<button type="button">Open</button>
+<button type="button">Save</button>
+<button type="button">Listen</button>
+<button type="button">Branch from here</button>
+<time>14:43</time>
+</div>
+<div class="actions" aria-label="Actions for this reply, second row">
+<button type="button">Shorter</button>
+<button type="button">Warmer</button>
+<button type="button">More formal</button>
+<button type="button">Simpler</button>
+<button type="button">What's verified?</button>
+<button type="button">Check this</button>
+<button type="button">Translate</button>
+</div>
+
+<p role="status" id="status"></p>
+</div>
+</main>
+<script>
+// The fixture has no server behind it: an action only says that it ran.
+document.querySelectorAll('.actions button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.getElementById('status').textContent = 'Done: ' + b.textContent;
+  });
+});
+</script>
+</body>
+</html>

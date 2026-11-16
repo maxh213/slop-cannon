@@ -137,7 +137,8 @@ changes: the shell is still the read-only allow-list.
 **The server.** The Playwright MCP server, npm `@playwright/mcp`, pinned to
 the exact release `@playwright/mcp@0.0.84` (published 2026-10-31) and never
 `latest`: the flags and the tool names below were read from that release.
-The launcher is `RunSpec.Browser.Command`, by default
+The launcher is `RunSpec.Browser.Command`, which comes from the
+`steward.browser_command` key: by default
 `npx -y @playwright/mcp@0.0.84` (`config.DefaultBrowserCommand`); `-y`
 answers npx's install question, which would otherwise be read from the pipe
 the server speaks MCP on. The launcher carries no flags. sc appends its own
@@ -148,7 +149,7 @@ gets every one of them (`cartridge.Browser.ServerArgs`):
 |---|---|---|
 | `--headless` | | no window; a run has no display |
 | `--isolated` | | the server keeps the browser profile in memory and does not save it to disk |
-| `--browser` | `chromium` | Playwright's own Chromium build from its cache, not whichever Chrome the machine has. The pinned release looks for it at `~/.cache/ms-playwright/chromium-1252`; when it is missing the server's first tool call fails and names the command that installs it, `npx @playwright/mcp install-browser chrome-for-testing` (give it the pinned version too) |
+| `--browser` | `chromium` | Playwright's own Chromium build from its cache, not whichever Chrome the machine has. The pinned release looks for it at `~/.cache/ms-playwright/chromium-1252`; when it is missing the server's first tool call fails and names the command that installs it, `npx @playwright/mcp install-browser chrome-for-testing` (give it the pinned version too). While the steward is on, `sc doctor` checks for the build on its `steward:chromium` row and prints the exact command |
 | `--ignore-roots` | | the server takes its own working directory as its workspace, not the directory the CLI reports, which is the agent's worktree |
 | `--no-webmcp` | | a page cannot register tools of its own with the server |
 | `--block-service-workers` | | Playwright's request routing, which the origin allow-list is built on, does not see a request a service worker handles |

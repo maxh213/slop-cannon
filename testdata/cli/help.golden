@@ -35,6 +35,7 @@ Available Commands:
   completion  Print a shell completion script (bash, zsh, or fish)
   config      Show, locate, or edit the configuration files
   dash        Serve a read-only browser dashboard for a run
+  demo        Serve the app for a person to look at: the default branch, or one bead's worktree
   doctor      Check that git, bd, dolt, gh, the cartridge CLIs and the repository are ready
   help        Help about any command
   logs        Tail the log of a run, an agent, or a bead

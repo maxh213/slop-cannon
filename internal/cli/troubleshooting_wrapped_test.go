@@ -573,6 +573,23 @@ var tsWrappedExempt = map[string]string{
 	"claude: writing the browser MCP config: …":                                                                  tsWrapStep,
 	"claude: installing the browser MCP config: …":                                                               tsWrapStep,
 	"claude: encoding the browser MCP config: …":                                                                 tsWrapStep,
+
+	// A throwaway copy of the default branch (gitx.AddDetachedWorktree) and
+	// a served copy of the app (orchestrator.AppServer). What a user reads
+	// from the second is the documented `the app did not come up` and the
+	// reason after it; these are the details behind that sentence.
+	"…: … is not absolute":                                                  tsWrapInvariant,
+	"…: refusing to remove …":                                               tsWrapInvariant,
+	"gitx: creating the worktree's directory: …":                            tsWrapStep,
+	"gitx: removing the worktree …: …":                                      tsWrapStep,
+	"… (git does not know it as a worktree, so it is left alone)":           tsWrapDetail,
+	"the app server is shut down: the run is stopping":                      "a copy of the app was asked for while the run was already stopping; the run's own stop is what a user reads",
+	"every port the system offered is already taken by another served copy": "sc asks the system for a free loopback port a few times over; the system handing back only ports sc already holds would be a bug in sc",
+	"unexpected listener address …":                                         tsWrapInvariant,
+	"exit status 0":                                                         "how a serve command that ended by itself ended; it is printed after the documented `the serve command exited before the app answered`",
+	"exit status …":                                                         "the same, for a command that failed",
+	"killed by a signal":                                                    "the same, for a command something else killed",
+	"stopped: …":                                                            "the same, for a command sc stopped while it waited; the wrapped cause says why",
 }
 
 // tsWrappedUndocumented returns every message the wrapped packages build

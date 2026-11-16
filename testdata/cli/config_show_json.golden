@@ -38,6 +38,33 @@
       "max_plan_rejections": 2,
       "max_plan_failures": 5
     },
+    "steward": {
+      "enabled": false,
+      "serve_command": "",
+      "ready_path": "/",
+      "serve_timeout": "10m",
+      "flows": [],
+      "principles": [],
+      "ui_paths": [],
+      "viewports": [
+        "1280x800",
+        "390x844"
+      ],
+      "audit_every": 10,
+      "audit_min_interval": "2h",
+      "max_beads_per_audit": 3,
+      "audit_timeout": "45m",
+      "plan_review": true,
+      "max_plan_revisions": 1,
+      "visual_review": true,
+      "visual_timeout": "20m",
+      "max_servers": 2,
+      "browser_command": [
+        "npx",
+        "-y",
+        "@playwright/mcp@0.0.84"
+      ]
+    },
     "roles": {
       "tester": "claude"
     },
@@ -85,6 +112,24 @@
     "safety": "repo",
     "signals_command": "default",
     "signals_interval": "default",
+    "steward.audit_every": "default",
+    "steward.audit_min_interval": "default",
+    "steward.audit_timeout": "default",
+    "steward.browser_command": "default",
+    "steward.enabled": "default",
+    "steward.flows": "default",
+    "steward.max_beads_per_audit": "default",
+    "steward.max_plan_revisions": "default",
+    "steward.max_servers": "default",
+    "steward.plan_review": "default",
+    "steward.principles": "default",
+    "steward.ready_path": "default",
+    "steward.serve_command": "default",
+    "steward.serve_timeout": "default",
+    "steward.ui_paths": "default",
+    "steward.viewports": "default",
+    "steward.visual_review": "default",
+    "steward.visual_timeout": "default",
     "vibes": "repo"
   },
   "global_path": "<tmp>/home/.config/slop-cannon/config.toml",
@@ -274,6 +319,96 @@
     {
       "key": "limits.max_plan_failures",
       "value": "5",
+      "source": "default"
+    },
+    {
+      "key": "steward.enabled",
+      "value": "false",
+      "source": "default"
+    },
+    {
+      "key": "steward.serve_command",
+      "value": "",
+      "source": "default"
+    },
+    {
+      "key": "steward.ready_path",
+      "value": "/",
+      "source": "default"
+    },
+    {
+      "key": "steward.serve_timeout",
+      "value": "10m",
+      "source": "default"
+    },
+    {
+      "key": "steward.flows",
+      "value": "[]",
+      "source": "default"
+    },
+    {
+      "key": "steward.principles",
+      "value": "[]",
+      "source": "default"
+    },
+    {
+      "key": "steward.ui_paths",
+      "value": "[]",
+      "source": "default"
+    },
+    {
+      "key": "steward.viewports",
+      "value": "[1280x800, 390x844]",
+      "source": "default"
+    },
+    {
+      "key": "steward.audit_every",
+      "value": "10",
+      "source": "default"
+    },
+    {
+      "key": "steward.audit_min_interval",
+      "value": "2h",
+      "source": "default"
+    },
+    {
+      "key": "steward.max_beads_per_audit",
+      "value": "3",
+      "source": "default"
+    },
+    {
+      "key": "steward.audit_timeout",
+      "value": "45m",
+      "source": "default"
+    },
+    {
+      "key": "steward.plan_review",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "steward.max_plan_revisions",
+      "value": "1",
+      "source": "default"
+    },
+    {
+      "key": "steward.visual_review",
+      "value": "true",
+      "source": "default"
+    },
+    {
+      "key": "steward.visual_timeout",
+      "value": "20m",
+      "source": "default"
+    },
+    {
+      "key": "steward.max_servers",
+      "value": "2",
+      "source": "default"
+    },
+    {
+      "key": "steward.browser_command",
+      "value": "[npx, -y, @playwright/mcp@0.0.84]",
       "source": "default"
     },
     {

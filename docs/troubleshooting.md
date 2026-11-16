@@ -3,7 +3,7 @@
 Every row below is keyed by words `sc` can actually print, exactly as they
 appear in the output — not by the name the code knows the failure under.
 Find the words you saw, read what happened, do the thing in the last
-column. Errors are the first eleven sections; the warnings a run prints
+column. Errors are the first twelve sections; the warnings a run prints
 while it carries on are under [Warnings the run prints](#warnings-the-run-prints),
 and what `sc doctor` itself says is under
 [What `sc doctor` prints](#what-sc-doctor-prints). A handful of tests in
@@ -54,7 +54,8 @@ because they are what makes this a complete list rather than a sample:
   at exist, and something points at this one.
 
 **Start here, whatever the message.** `sc doctor` checks git, `bd`, `gh`, the
-cartridge CLIs, the repository and the bead database in one pass, prints a
+cartridge CLIs, the repository and the bead database (and, while the UX
+steward is on, everything it needs to look at the app) in one pass, prints a
 hint under every row that is not `pass`, and exits 1 when anything failed.
 When a run refuses to start, `sc` prints the failing rows itself as a
 numbered fix list — the same words, from the same check — and then suggests
@@ -89,7 +90,7 @@ file by file, including the copy of every prompt an agent was fired with.
 | `could not lower the run's priority` | The run could not set its niceness (`nice` in the config), usually because the system refused it. The run fires anyway at normal priority. | Nothing, or set `nice = 0` to stop trying. |
 | `must be between 0 (leave the priority alone)` | `nice` in a config file is negative or above 19. A negative niceness would need privileges and would raise the run above the rest of the machine. | Use a value from `0` (leave the priority alone) to `19` (the lowest). |
 | `must not be empty` | A flag that needs a value was given an empty one: `-m ""`, `--cartridge ""`, `sc vibes --add ""`. | Give it a value, or leave the flag out and keep the configured default. |
-| `must not be negative` | `sc tui-demo --delay` was given a negative pause between events. | Use `0` for no pause, or a duration such as `--delay 40ms`. |
+| `must not be negative` | `sc tui-demo --delay` was given a negative pause between events, or `steward.audit_every` or `steward.max_plan_revisions` is negative in a config file. | Use `0` for no pause, or a duration such as `--delay 40ms`. For the two keys, `0` means no automatic audits and no revision of a plan the steward objects to. |
 | `a resumed run keeps its original brief` | `-m` was combined with `--resume`. A resumed run continues the beads the earlier run planned, so a new brief would have nowhere to go. | Drop `-m` to resume, or drop `--resume` to start a new run from the brief. |
 | `the TUI needs a terminal: stdin and stdout are not a TTY` | The full-screen interface was asked for from a pipe, a CI job, or an editor's task runner. | Add `--headless` for log lines, or `--headless --json` for one JSON envelope per event. |
 | `tui-demo needs a terminal: stdin and stdout are not a TTY` | The same, for `sc tui-demo`. | Run it in a terminal, or use its `--json` output. |
@@ -145,7 +146,7 @@ from; the keys are documented in [config.md](config.md).
 | `schema_version must be a positive integer` | The config file's `schema_version` is missing, negative or not a number. | Remove the key to get the current default, or set it to the version in [config.md](config.md). |
 | `schema_version must be an integer` | The `schema_version` key holds something that is not a number at all — a string, or a table. | Set it to the version in [config.md](config.md), or remove the key to get the current default. |
 | `no migration to version` | The config file declares a `schema_version` this `sc` has no upgrade path from, usually a file written by a newer `sc`. | Upgrade `sc`, or set the key to the version in [config.md](config.md). |
-| `bytes exceeds the` | A vibes or rules file is larger than the per-file limit. Every agent is given these files, so an oversized one would crowd the work out of the prompt. | Trim it, or point at the section that matters. |
+| `bytes exceeds the` | A vibes or rules file, or a flows or principles file of the UX steward, is larger than the per-file limit. An agent is given these files whole, so an oversized one would crowd the work out of the prompt. | Trim it, or point at the section that matters. |
 | `is not supported yet` | A cartridge name outside `claude`, `cursor`, `dandelion`, `agy`, `codex`, `kimi`, `grok`, `junie`, `hermes` and `kilo`. `codex-animus` is a Dandelion provider, not a direct cartridge. | `sc cartridge --add claude --model <model>`, `sc cartridge --add cursor --model auto`, `sc cartridge --add kilo --model deepseek/deepseek-v4.1-flash-1017` or `sc cartridge --add dandelion --model high`. |
 | `the router picks the real model` | `[cartridges.dandelion] model` is something other than `high` or `standard`. The router names the real model itself, so the key only selects `dandelion route --high` or plain `dandelion route` (D-30). A role model of `standard` or `high` selects the per-firing mode instead (case and whitespace tolerated); empty, other and legacy values fall back to the configured mode rather than failing. The routed model still replaces `spec.Model` for the delegated CLI. | `sc cartridge --add dandelion --model high` (or `standard`). |
 | `is not configured` | The active cartridge names an entry no config file defines, usually after hand-editing or removing one. | Add it back, or `sc cartridge --use NAME` to pick one that exists. |
@@ -153,9 +154,9 @@ from; the keys are documented in [config.md](config.md).
 | `cartridge name must not be empty` | `--add` or `--use` was given an empty name. | Name the cartridge: `sc cartridge --use claude`. |
 | `--model requires --add NAME` | `sc cartridge --model <model>` was given on its own. A model belongs to the cartridge being added, so there is nothing to attach it to. | `sc cartridge --add claude --model <model>`; `sc cartridge --list` shows what is configured. |
 | `nothing removed` | `sc vibes --remove` or `sc rules --remove` named a file that is not in that list. | `sc config show` lists the files that are; paths are compared after resolving them. |
-| `not a regular file` | A vibes or rules path is a directory, a device or a socket. | Point at a file. |
+| `not a regular file` | A vibes or rules path, or a flows or principles path of the UX steward, is a directory, a device or a socket. | Point at a file. |
 | `is not WIDTHxHEIGHT` | A browser viewport, the size the UX steward's browser looks at a page in, is not written as a width, an `x` and a height in CSS pixels, each from 10 to 99999. | Write it like `1280x800` or `390x844`. |
-| `not valid UTF-8 text` | A vibes or rules file is not text, so no agent could be given it. | Convert it to UTF-8, or point at the source document instead. |
+| `not valid UTF-8 text` | A vibes or rules file, or a flows or principles file of the UX steward, is not text, so no agent could be given it. | Convert it to UTF-8, or point at the source document instead. |
 | `contains NUL bytes; not a text file` | The same, for a binary file that happens to decode. | As above. |
 | `no editor configured: set $EDITOR (for example: export EDITOR=vim)` | `sc config edit` has no editor to open. | Export `EDITOR`, or edit the file the message names by hand. |
 | `agents: exclude pattern` | An entry of the `exclude` key is not a valid glob — usually an unclosed `[` class, as in `exclude = ["secrets/[a-z"]`. The run refuses to start rather than leave you believing a file is hidden when it is not (P9-05). | Fix or drop the pattern the message names; `exclude` takes [path.Match](https://pkg.go.dev/path#Match) globs such as `"*.key"`, `"secrets/*"` or `"deploy/**"`. |
@@ -239,6 +240,30 @@ not rewritten. Dashboard balance projection separately normalizes literal
 into a usage window. The final live `balance $31.23` appears exactly once
 with no synthetic gauge, and Kilo remains visible in `usage only` with zero
 windows.
+
+## The UX steward and `sc demo`
+
+The UX steward looks at the running app in a browser, so `sc` has to be told
+how to start the app: the `[steward]` keys in [config.md](config.md). `sc
+demo` starts it the same way for a person. `sc doctor` checks the rest while
+the steward is on; its rows are under
+[What `sc doctor` prints](#what-sc-doctor-prints).
+
+| Message | What happened | What to do |
+|---|---|---|
+| `must be set when steward.enabled is true: it is the command that starts the app the steward looks at` | `[steward] enabled = true` is in a config file and `steward.serve_command` is empty. The steward looks at the running app, and `sc` has not been told how to start it. The configuration is refused as a whole, so every command that reads it says this, and `sc doctor` says it on its `config` row. | Set `serve_command` under `[steward]` in the file the message names: a command that starts the app in the foreground on `127.0.0.1:$SC_UX_PORT` and exits on SIGTERM. It is easiest to leave `enabled` off until `sc demo`, which needs only this key, serves the app. |
+| `must list at least one file when steward.enabled is true: the flows are the journeys the steward walks` | The steward is on and `steward.flows` is empty. The flows files tell it how to sign in and which journeys to walk; without one it has nothing to look at. | List at least one Markdown file under `flows`. A path is relative to the config file's own directory, like a rules file, so a file in the repository's `docs/` is `../docs/flows.md`. |
+| `must list at least one path glob while steward.visual_review is true: a change is user-facing when its diff touches one` | The steward is on with `visual_review` left on, and `steward.ui_paths` is empty, so no change could ever count as user-facing. | List the paths the interface lives under, for example `ui_paths = ["web/*", "templates/*"]`, or set `visual_review = false`. |
+| `must be a URL path that starts with` | `steward.ready_path` is not a path: it has no leading `/`, or it has a space in it. `sc` appends it to the served app's base URL and polls the result. | Write it like `/` or `/healthz`. |
+| `is not a valid glob (it takes path.Match syntax` | An entry of `steward.ui_paths` is not a valid glob, usually an unclosed `[` class. | Fix or drop the pattern the message names; the syntax is the one `exclude` takes. |
+| `the UX steward is enabled, but its cartridge` | A run was refused before it started: the steward is on, and the cartridge it would fire on (`[roles.steward] cartridge`, else the active cartridge) cannot be handed a browser. Only Claude Code can, directly or through Dandelion. Nothing was built or locked. A run is refused the same way, with `steward.flows:` or `steward.principles:` and the file's name, when one of those files cannot be read. | Set `[roles.steward] cartridge = "claude"` (or `"dandelion"`), or turn the steward off with `steward.enabled = false`. For a file, fix the path under `[steward]` or remove it. |
+| `sc demo needs steward.serve_command: the command that starts the app on 127.0.0.1:$SC_UX_PORT` | `sc demo` was run in a repository whose configuration has no `steward.serve_command`, so `sc` does not know how to start the app. | Set it under `[steward]` in the file the message names. `sc demo` needs only this key; the steward does not have to be enabled. |
+| `the app did not come up` | `sc` ran `steward.serve_command` and the app never answered `GET <ready_path>` with a 2xx. `sc` stopped the command and everything it had started. The rest of the line is the reason, and `sc demo` prints the end of what the command printed above it. | Read the reason and the command's output; the next two rows are the usual reasons. |
+| `no 2xx from GET` | The app did not answer within `steward.serve_timeout`. The message ends with what the last poll saw. `nothing was listening`: the app is not listening on `127.0.0.1:$SC_UX_PORT`, because it ignored the variable or bound another address. `status 301` or `302`: `ready_path` redirects, and a redirect is not an answer (a static file server redirects `/index.html` to `/`). `status 404` or `500`: the path is wrong, or the app is failing. | Make the command listen on `127.0.0.1:$SC_UX_PORT`, point `ready_path` at a path that answers 200 without signing in, or raise `serve_timeout` for an app that is slow to build. |
+| `the serve command exited before the app answered` | The command ended by itself, with the exit status the message carries, before the app answered. It crashed, or it started the app in the background and returned. | Run it by hand: `SC_UX_PORT=8123 sh -c '<serve_command>'` in the repository. It must stay in the foreground until it is stopped. |
+| `the serve command must stay in the foreground` | `sc demo` was serving the app and its command ended by itself. | As above. |
+| `making a copy of` | `sc demo` could not make the throwaway copy of the default branch it serves. The rest is git's own reason. | Usually a stale worktree registration or a full disk: `git worktree prune` in the repository, then try again. |
+| `sc demo could not remove its copy of the default branch` | A warning after `sc demo` stopped: the throwaway copy it served, under the state directory, could not be removed. The warning names the directory. | Delete the directory, then `git worktree prune` in the repository. |
 
 ## The bead tracker (`bd`)
 
@@ -671,7 +696,7 @@ carry, rather than the errors above.
 
 | Message | What happened | What to do |
 |---|---|---|
-| `not found on PATH` | The tool that row names — `git`, `bd`, `gh`, or a cartridge's CLI — is not installed, or not on the `PATH` `sc` sees. | Install it, or, for a cartridge, set `command` under `[cartridges.<name>]` to its absolute path. `gh` is only needed for safety-on delivery and pull request review. |
+| `not found on PATH` | The tool that row names — `git`, `bd`, `gh`, a cartridge's CLI, or on the `steward:browser` row the first word of `steward.browser_command` (`npx` unless you changed it) — is not installed, or not on the `PATH` `sc` sees. | Install it, or, for a cartridge, set `command` under `[cartridges.<name>]` to its absolute path. `gh` is only needed for safety-on delivery and pull request review. `npx` comes with Node.js; the steward's browser cannot start without the command that row names. |
 | `--version failed` | The tool is on `PATH` but `git --version` or `gh --version` did not run: a wrapper script, a broken install, or a binary for another architecture. | Run the command yourself; the row carries what it printed. |
 | `git status failed in` | The repository row could not read the working tree's state. | Run `git status` in the directory the row names; it is usually a permissions problem or a repository another user owns. |
 | `does not ignore .env` | The repository's `.gitignore` does not ignore dotenv files, and an engineer that commits one has leaked the credential whatever the prompts said (P9-05). | Add `.env` to `.gitignore`. It is a warning, not a refusal. |
@@ -688,6 +713,12 @@ carry, rather than the errors above.
 | `clean-tree check skipped: git is not usable` | The repository row could not run because the `git` row failed. | Fix `git` first; the rest of the report is still worth reading. |
 | `not initialised:` | The repository has no `.beads/` directory. | Nothing to do before a run: `sc` creates one (D-13). `bd init` does it by hand. |
 | `could not be read:` | A file `sc doctor` checks — the config, the repository's `.gitignore` — could not be opened. | The row names it; check its permissions. |
+| `cannot be given to the steward` | The `steward:flows` or `steward:principles` row: a file listed under `[steward]` is missing, is not a regular file, is not UTF-8 text or is over 64 KiB. The row counts them and carries the first problem, which names the file. A run with the steward on refuses to start until it is fixed. | Fix the path or remove it. A relative path is relative to the config file's own directory, so a file in the repository's `docs/` is `../docs/flows.md`. |
+| `the browser server's Chromium is not installed` | The `steward:chromium` row: the browser server the steward's browser runs on (`steward.browser_command`) runs one Chromium build of its own, and that build is not in Playwright's cache. The row names the build and the directory it belongs in; `sc` asked the server itself, with its installer's dry run. Another Chromium on the machine does not count. | Run the command in the row's hint, which is `steward.browser_command` followed by `install-browser chrome-for-testing`. Once per machine, and again after the server's version changes. `sc` never installs it for you. |
+| `could not ask the browser server which Chromium it needs` | The same row as a warning: the installer's dry run did not finish or named no Chromium. `npx` could not fetch the package, or `steward.browser_command` names a server with no such installer. The build may well be installed; `sc` could not tell. | Run the command in the hint with `--dry-run` added and read what it says. If the build is missing, the steward's first look at the app says so. |
+| `names a browser that is not there` | The same row when `steward.browser_command` carries `--executable-path`: the file it names does not exist. | Point it at a Chromium or Chrome binary, or drop the flag so the server uses its own build. |
+| `cannot be given a browser, and the steward looks at the app through one` | The `steward:cartridge` row: the cartridge the steward fires on (`[roles.steward] cartridge`, else the active one) cannot be handed a browser. Only Claude Code can, directly or through Dandelion. A run refuses to start in the same words as `the UX steward is enabled, but its cartridge`. | Set `[roles.steward] cartridge = "claude"` (or `"dandelion"`), or set `steward.enabled = false`. |
+| `the steward has no cartridge to fire on` | The same row when the steward's cartridge could not even be built: none is configured, or `[roles.steward]` names one that is not. | The rest of the row says which; `sc cartridge --list` shows what is configured. |
 
 ## The demo (`make demo`)
 

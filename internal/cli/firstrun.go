@@ -483,6 +483,28 @@ var startupClasses = []startupClass{
 		fix:     startupFixDirty,
 	},
 	{
+		// The UX steward is enabled and could not do its job: its cartridge
+		// cannot be handed a browser, or a flows or principles file cannot
+		// be read. The sc doctor rows named steward:… say which, and carry
+		// the fix.
+		name: "steward",
+		match: func(err error) bool {
+			var ce *StewardCartridgeError
+			var fe *config.StewardFileError
+			return errors.As(err, &ce) || errors.As(err, &fe)
+		},
+		checks:  []string{"steward:"},
+		problem: "the UX steward is enabled, but it could not look at the app",
+		fix:     stewardFix,
+		fixFor: func(err error) string {
+			var fe *config.StewardFileError
+			if errors.As(err, &fe) {
+				return doctorHintStewardFile
+			}
+			return ""
+		},
+	},
+	{
 		name: "config",
 		match: func(err error) bool {
 			var pe *config.ParseError
