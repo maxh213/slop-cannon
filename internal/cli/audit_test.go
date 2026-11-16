@@ -252,6 +252,15 @@ func TestStewardAuditFilesBeads(t *testing.T) {
 	assert.Contains(t, status, "steward: last audit ")
 	assert.Contains(t, status, " filed 1 bead (1 screen, 1 finding)")
 
+	// The audit's placement rules replaced the stored set, and sc status
+	// says how many there are and where.
+	rulesPath := orchestrator.PlacementRulesPath(config.StateDir(env.Repo.Dir))
+	stored, err := orchestrator.LoadPlacementRules(rulesPath, nil)
+	require.NoError(t, err)
+	assert.Equal(t, stewardAuditReport().Rules, stored.Rules)
+	assert.Equal(t, 1, stored.Audit)
+	assert.Contains(t, status, "placement rules: 1 rule stored in "+rulesPath)
+
 	// The steward's prompt, as it was fired: the app's address, the flows
 	// and the dialog rule.
 	fired, err := os.ReadFile(filepath.Join(runDir, "prompts", "steward-audit-1.md"))
@@ -290,6 +299,8 @@ func TestStewardAuditCommand(t *testing.T) {
 		}
 		assert.NoFileExists(t, orchestrator.AuditStatePath(config.StateDir(env.Repo.Dir)),
 			"the steward's own state, which decides when a run audits, is not touched")
+		assert.NoFileExists(t, orchestrator.PlacementRulesPath(config.StateDir(env.Repo.Dir)),
+			"nor are the placement rules")
 		assert.NoDirExists(t, filepath.Join(config.StateDir(env.Repo.Dir), "runs"), "and no run was started")
 		assert.Equal(t, strings.TrimSpace(env.Repo.Dir+" "), strings.Fields(env.Repo.Git(t, "worktree", "list"))[0])
 		assert.Len(t, strings.Split(strings.TrimSpace(env.Repo.Git(t, "worktree", "list")), "\n"), 1, "no copy is left registered")
@@ -331,6 +342,25 @@ func TestStewardAuditCommand(t *testing.T) {
 
 		stewardDemoGone(t, pidFile)
 		untouched(t, env)
+	})
+
+	t.Run("the placement rules in force are read, never replaced", func(t *testing.T) {
+		env, _ := setup(t, "fixture", stewardAuditReport())
+		path := orchestrator.PlacementRulesPath(config.StateDir(env.Repo.Dir))
+		inForce := []domain.UXRule{{Surface: "Object page header", Rule: "Sharing goes in the side panel."}}
+		require.NoError(t, orchestrator.SavePlacementRules(path, orchestrator.PlacementRulesFile{Audit: 7, Rules: inForce}))
+		before, err := os.ReadFile(path)
+		require.NoError(t, err)
+
+		stdout, stderr, code := runFireExec(t, "audit", env.Repo.Dir)
+		require.Equal(t, 0, code, "stdout:\n%s\nstderr:\n%s", stdout, stderr)
+		fired, err := os.ReadFile(filepath.Join(config.StateDir(env.Repo.Dir), "audits", "20261116-120000", "prompts", "steward-audit.md"))
+		require.NoError(t, err)
+		assert.Contains(t, string(fired), "## UX placement rules")
+		assert.Contains(t, string(fired), "- Object page header: Sharing goes in the side panel.")
+		after, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.Equal(t, string(before), string(after), "the audit's own rules are printed in its report, not stored")
 	})
 
 	t.Run("--json", func(t *testing.T) {

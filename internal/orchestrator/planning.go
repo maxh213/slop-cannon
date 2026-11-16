@@ -308,6 +308,11 @@ type PlannerOptions struct {
 	// Supplying one therefore never loses the other.
 	Rules []prompt.Doc
 	Vibes []prompt.Doc
+	// PlacementRules reads the UX steward's placement rules in force. It is
+	// called for every planning firing, never cached, so a set an audit
+	// replaced mid-run reaches the next plan. Nil means none (the steward
+	// is off).
+	PlacementRules func() []domain.UXRule
 	// Prioritiser is how the planner carries out the deprioritisation an
 	// autopilot product owner asks for (Q-04): see [PlanPrioritiser] and
 	// [Planner.notes] for the convention the prompt describes. Nil means
@@ -1432,6 +1437,9 @@ func (p *Planner) request(ctx context.Context, f Firing) (agents.PlanRequest, er
 		Notes:     p.notes(open, done, p.signalsDriven()),
 		Model:     p.cfg.Cartridge.Model,
 		Signals:   signals,
+	}
+	if p.opts.PlacementRules != nil {
+		req.PlacementRules = p.opts.PlacementRules()
 	}
 	if eff := p.cfg.Effective; eff != nil {
 		req.Research = eff.Research

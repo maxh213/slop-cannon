@@ -642,6 +642,11 @@ type AuditorOptions struct {
 	// StatePath is the steward's state file; empty means the one of the
 	// repository's state directory ([AuditStatePath]).
 	StatePath string
+	// PlacementRulesPath is the stored set of placement rules: every audit
+	// is given the set in force, and an accepted audit replaces it. Empty
+	// means the one of the repository's state directory
+	// ([PlacementRulesPath]).
+	PlacementRulesPath string
 	// Filter is the run's secrets filter: the scan of the copy and the
 	// steward's report both go through it. Nil means the built-in patterns.
 	Filter *agents.SecretFilter
@@ -730,6 +735,9 @@ type Auditor struct {
 	shimMu    sync.Mutex
 	shim      beads.Shim
 	shimReady bool
+
+	// placement reads the stored placement rules for every audit.
+	placement *PlacementRuleReader
 }
 
 // NewAuditor builds the audit loop of a run.
@@ -746,7 +754,12 @@ func NewAuditor(opts AuditorOptions) (*Auditor, error) {
 	if opts.StatePath == "" {
 		opts.StatePath = AuditStatePath(config.StateDir(opts.Config.Run.RepoPath))
 	}
-	return &Auditor{opts: opts, cfg: opts.Config, st: opts.Config.Effective.Steward}, nil
+	if opts.PlacementRulesPath == "" {
+		opts.PlacementRulesPath = PlacementRulesPath(config.StateDir(opts.Config.Run.RepoPath))
+	}
+	a := &Auditor{opts: opts, cfg: opts.Config, st: opts.Config.Effective.Steward}
+	a.placement = NewPlacementRuleReader(opts.PlacementRulesPath, opts.Filter, a.warn)
+	return a, nil
 }
 
 // Attach gives the auditor its run.
@@ -1055,6 +1068,14 @@ func (a *Auditor) audit(ctx context.Context, f Firing, n int) (AuditRecord, erro
 		}
 		rec.Filed, rec.Outcome = res.IDs, events.UXAuditFiled
 	}
+	// The audit is accepted: its rules replace the stored set, empty or
+	// not, cleaned the way ValidateAudit bounded them.
+	if serr := SavePlacementRules(a.opts.PlacementRulesPath, PlacementRulesFile{
+		UpdatedAt: a.opts.Now(), Run: a.cfg.Run.ID, Audit: n, Commit: rec.Commit,
+		Rules: agents.CleanPlacementRules(a.opts.Filter, audit.Rules),
+	}); serr != nil {
+		a.warn("could not save the UX placement rules to "+a.opts.PlacementRulesPath, serr)
+	}
 	if werr := WriteAuditFiles(dir, rec); werr != nil {
 		a.warn("could not write the UX audit's report into "+dir, werr)
 	}
@@ -1127,6 +1148,9 @@ func (a *Auditor) request(ctx context.Context, f Firing, n int) (agents.AuditReq
 		BrowserCommand: append([]string(nil), a.st.BrowserCommand...),
 		Model:          a.cfg.Cartridge.Model,
 		Timeout:        a.st.AuditTimeout.Duration(),
+		// Read now, for this audit: the set an earlier audit stored.
+		PlacementRules: a.placement.Rules(),
+		Filter:         a.opts.Filter,
 	}
 	for _, b := range closed {
 		req.ClosedSince = append(req.ClosedSince, b.Title)

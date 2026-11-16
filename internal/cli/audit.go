@@ -167,6 +167,17 @@ func runAudit(cmd *cobra.Command, args []string) error {
 		BrowserCommand: append([]string(nil), st.BrowserCommand...),
 		Model:          model,
 		Timeout:        st.AuditTimeout.Duration(),
+		Filter:         filter,
+	}
+	// The steward is given the placement rules in force, read here and only
+	// read: sc audit never replaces them.
+	rulesPath := orchestrator.PlacementRulesPath(config.StateDir(root))
+	if placed, err := orchestrator.LoadPlacementRules(rulesPath, filter); err != nil {
+		if _, werr := fmt.Fprintf(stderr, "warning: could not use the UX placement rules; the audit goes without them: %v\n", err); werr != nil {
+			return werr
+		}
+	} else {
+		req.PlacementRules = placed.Rules
 	}
 	if shim, ok, err := auditShim(ctx, dir, root); err != nil {
 		return err

@@ -612,7 +612,14 @@ var tsWrappedExempt = map[string]string{
 	"screenshot … is not a plain file name":                        tsWrapAudit,
 	"screenshot … is an empty file: take it again":                 tsWrapAudit,
 	"… (audit … of run …)":                                         tsWrapDetail,
-	"agents: filing the beads of audit … for run …: …":             tsWrapStep,
+	// The bounds on a set of placement rules: an audit's (tsWrapAudit), or
+	// a stored set, read inside the documented `could not use the UX
+	// placement rules` warning.
+	"there are … placement rules, the limit is …: merge the rules about one surface":              tsWrapAudit,
+	"placement rule … has an empty surface or rule once control characters are removed":           tsWrapAudit,
+	"placement rule … is … characters with its surface, the limit is …: say it in fewer words":    tsWrapAudit,
+	"the placement rules come to … bytes, the limit is …: keep the set to what an engineer needs": tsWrapAudit,
+	"agents: filing the beads of audit … for run …: …":                                            tsWrapStep,
 	"… after …: …":          "decorates the documented `the audit did not finish in time (steward.audit_timeout)` with the limit and the session's own error",
 	"steward.flows: …":      tsWrapStep,
 	"steward.principles: …": tsWrapStep,

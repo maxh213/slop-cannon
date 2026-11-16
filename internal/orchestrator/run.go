@@ -2242,6 +2242,11 @@ type ConductorOptions struct {
 	Vibes        []prompt.Doc
 	Budget       prompt.Budget
 	CheckCommand string
+	// PlacementRules reads the UX steward's placement rules in force. Unlike
+	// the fields above it is called for every prompt context
+	// ([Conductor.BeadContext]), so a set an audit replaced mid-run reaches
+	// the next engineer and tester. Nil means none (the steward is off).
+	PlacementRules func() []domain.UXRule
 	// Model, MaxTurns and Timeout are passed to the cartridge; zero values
 	// mean the adapter's (and the supervisor's) defaults.
 	Model    string
@@ -3775,20 +3780,21 @@ func (c *Conductor) BeadContext(ctx context.Context, id domain.BeadID) (Feedback
 			Round:    round,
 			Notes:    notes,
 		},
-		Repo:         c.opts.Repo,
-		Brief:        c.opts.Brief,
-		Rules:        c.opts.Rules,
-		Vibes:        c.opts.Vibes,
-		Budget:       c.opts.Budget,
-		CheckCommand: c.opts.CheckCommand,
-		Diff:         diff,
-		Measure:      measure,
-		Model:        c.opts.Model,
-		MaxTurns:     c.opts.MaxTurns,
-		Timeout:      c.opts.Timeout,
-		Env:          c.opts.Env,
-		InheritEnv:   c.opts.InheritEnv,
-		Notes:        notes,
+		Repo:           c.opts.Repo,
+		Brief:          c.opts.Brief,
+		Rules:          c.opts.Rules,
+		Vibes:          c.opts.Vibes,
+		PlacementRules: c.placementRules(),
+		Budget:         c.opts.Budget,
+		CheckCommand:   c.opts.CheckCommand,
+		Diff:           diff,
+		Measure:        measure,
+		Model:          c.opts.Model,
+		MaxTurns:       c.opts.MaxTurns,
+		Timeout:        c.opts.Timeout,
+		Env:            c.opts.Env,
+		InheritEnv:     c.opts.InheritEnv,
+		Notes:          notes,
 	}, nil
 }
 
@@ -3815,6 +3821,14 @@ func (c *Conductor) worktreeLock(id domain.BeadID) *sync.Mutex {
 	return mu
 }
 
+// placementRules reads the placement rules in force for one prompt context.
+func (c *Conductor) placementRules() []domain.UXRule {
+	if c.opts.PlacementRules == nil {
+		return nil
+	}
+	return c.opts.PlacementRules()
+}
+
 func (c *Conductor) reviewBeadContext(bead domain.Bead, round int) FeedbackBeadContext {
 	return FeedbackBeadContext{
 		Bead: prompt.BeadContext{
@@ -3822,17 +3836,18 @@ func (c *Conductor) reviewBeadContext(bead domain.Bead, round int) FeedbackBeadC
 			Epic:  c.run.Epic(),
 			Round: round,
 		},
-		Repo:         c.opts.Repo,
-		Brief:        c.opts.Brief,
-		Rules:        c.opts.Rules,
-		Vibes:        c.opts.Vibes,
-		Budget:       c.opts.Budget,
-		CheckCommand: c.opts.CheckCommand,
-		Model:        c.opts.Model,
-		MaxTurns:     c.opts.MaxTurns,
-		Timeout:      c.opts.Timeout,
-		Env:          c.opts.Env,
-		InheritEnv:   c.opts.InheritEnv,
+		Repo:           c.opts.Repo,
+		Brief:          c.opts.Brief,
+		Rules:          c.opts.Rules,
+		Vibes:          c.opts.Vibes,
+		PlacementRules: c.placementRules(),
+		Budget:         c.opts.Budget,
+		CheckCommand:   c.opts.CheckCommand,
+		Model:          c.opts.Model,
+		MaxTurns:       c.opts.MaxTurns,
+		Timeout:        c.opts.Timeout,
+		Env:            c.opts.Env,
+		InheritEnv:     c.opts.InheritEnv,
 	}
 }
 

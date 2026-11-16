@@ -75,9 +75,13 @@ type AuditRequest struct {
 	// least one flows document is required.
 	Principles []prompt.Doc
 	Flows      []prompt.Doc
-	// PlacementRules are the rules in force now. The audit returns the
-	// complete replacement set.
+	// PlacementRules are the rules in force now, read for this firing. The
+	// audit returns the complete replacement set.
 	PlacementRules []domain.UXRule
+	// Filter is the run's secrets filter. The audit's own rules are
+	// cleaned with it before their bounds are checked
+	// ([CleanPlacementRules]); nil means the built-in patterns.
+	Filter *SecretFilter
 	// ClosedSince are the titles of the beads closed since the last audit.
 	ClosedSince []string
 	// OpenBeads are the beads the audit must not duplicate.
@@ -245,9 +249,9 @@ func auditInstructions(req AuditRequest) []prompt.Section {
 				"Where one is stricter, it wins.\n\n" + auditDocs(req.Principles),
 		})
 	}
-	if rules := auditPlacementRules(req.PlacementRules); rules != "" {
-		out = append(out, prompt.Section{Title: "Placement rules in force", Body: rules})
-	}
+	// The repository's principles were written by people; the placement
+	// rules by an earlier audit. The people's come first.
+	out = withPlacementRules(out, req.PlacementRules, PlacementRulesForAudit)
 	if since := auditSince(req); since != "" {
 		out = append(out, prompt.Section{Title: "Since the last audit", Body: since})
 	}
@@ -334,19 +338,6 @@ func auditDocs(docs []prompt.Doc) string {
 	return b.String()
 }
 
-// auditPlacementRules renders the rules in force; empty when there are none.
-func auditPlacementRules(rules []domain.UXRule) string {
-	if len(rules) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("These are the rules the other roles are given now. Your `rules` replaces all of them.\n")
-	for _, r := range rules {
-		fmt.Fprintf(&b, "\n- **%s**: %s", strings.TrimSpace(r.Surface), strings.TrimSpace(r.Rule))
-	}
-	return b.String()
-}
-
 // auditSince says what changed since the last audit and what that audit
 // found; empty for a first audit with nothing closed.
 func auditSince(req AuditRequest) string {
@@ -423,7 +414,10 @@ func auditProblems(err error) []string {
 //     bead);
 //   - every screenshot the audit names is a file in the shots directory
 //     that is not empty and not older than the firing;
-//   - there is a screenshot for each configured viewport.
+//   - there is a screenshot for each configured viewport;
+//   - its placement rules, cleaned the way they would be stored
+//     ([CleanPlacementRules] with req.Filter), keep the bounds
+//     ([PlacementRulesProblems]).
 //
 // Errors wrap ErrAuditRejected.
 func ValidateAudit(req AuditRequest, a domain.UXAudit) error {
@@ -463,6 +457,7 @@ func ValidateAudit(req AuditRequest, a domain.UXAudit) error {
 		errs = append(errs, err)
 	}
 	errs = append(errs, auditScreenshotProblems(req, a)...)
+	errs = append(errs, PlacementRulesProblems(CleanPlacementRules(req.Filter, a.Rules))...)
 	if len(errs) == 0 {
 		return nil
 	}

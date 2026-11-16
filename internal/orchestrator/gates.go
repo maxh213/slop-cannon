@@ -1229,6 +1229,11 @@ type RunVitals struct {
 	// folded in with [RunVitals.WithSteward] and printed by
 	// [RunVitals.StewardLine].
 	Steward *StewardStatus `json:"steward,omitempty"`
+	// PlacementRules is the UX steward's stored set of placement rules;
+	// nil for a run with the steward off. It is folded in with
+	// [RunVitals.WithPlacementRules] and printed by
+	// [RunVitals.PlacementRulesLine].
+	PlacementRules *PlacementRulesStatus `json:"placement_rules,omitempty"`
 }
 
 // Vitals snapshots the run's parts. Every argument is optional: a nil
@@ -1264,6 +1269,9 @@ func (v RunVitals) Lines() []string {
 		out = append(out, l)
 	}
 	if l := v.StewardLine(); l != "" {
+		out = append(out, l)
+	}
+	if l := v.PlacementRulesLine(); l != "" {
 		out = append(out, l)
 	}
 	return out

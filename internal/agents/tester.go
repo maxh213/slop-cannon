@@ -132,6 +132,10 @@ type TesterRequest struct {
 	Rules []prompt.Doc
 	// Vibes are the humans' stylistic preferences.
 	Vibes []prompt.Doc
+	// PlacementRules are the UX steward's placement rules in force, read
+	// for this firing. Only the `ux` lens is given them; empty adds no
+	// section. They are guidance, never Rules.
+	PlacementRules []domain.UXRule
 	// History is the feedback loop so far, oldest round first.
 	History []prompt.Round
 	// Report is the engineer's impl_report for the round under review.
@@ -441,6 +445,9 @@ func testerSections(r TesterRequest, keep int) []prompt.Section {
 	}
 	if len(r.Items) > 0 {
 		out = append(out, prompt.Section{Title: testerItemsTitle(r.Mode), Body: renderTesterItems(r.Items, r.Responses)})
+	}
+	if r.Lens == domain.LensUX {
+		out = withPlacementRules(out, r.PlacementRules, PlacementRulesForUXTester)
 	}
 	out = append(out, prompt.Section{Title: "What to do now", Body: testerInstructions(r)})
 	return out

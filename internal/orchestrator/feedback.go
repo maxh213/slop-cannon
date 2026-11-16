@@ -199,6 +199,10 @@ type FeedbackBeadContext struct {
 	// Rules and Vibes are the configured prompt documents (prompt.LoadDocs).
 	Rules []prompt.Doc
 	Vibes []prompt.Doc
+	// PlacementRules are the UX steward's placement rules in force when the
+	// context was made. Engineers implementing or answering feedback and
+	// `ux` testers are given them; empty means none.
+	PlacementRules []domain.UXRule
 	// Budget bounds the assembled prompt; the zero value means the defaults.
 	Budget prompt.Budget
 	// CheckCommand overrides the repository's check command for engineers.
@@ -1370,21 +1374,22 @@ func (f *Feedback) planConflict(ctx context.Context, p PendingConflict, fi Firin
 func (f *Feedback) planEngineer(ctx context.Context, t *fbThread, w FeedbackWork, fi Firing, bc FeedbackBeadContext) (AgentFiring, error) {
 	f.mu.Lock()
 	req := agents.EngineerRequest{
-		Mode:         w.Engineer,
-		RunID:        f.opts.Run,
-		AgentID:      fi.Agent.ID,
-		Bead:         bc.Bead,
-		Repo:         bc.Repo,
-		Brief:        bc.Brief,
-		Rules:        bc.Rules,
-		Vibes:        bc.Vibes,
-		History:      f.filter.History(t.history),
-		CheckCommand: bc.CheckCommand,
-		Model:        bc.Model,
-		MaxTurns:     bc.MaxTurns,
-		Timeout:      bc.Timeout,
-		InheritEnv:   bc.InheritEnv,
-		Budget:       bc.Budget,
+		Mode:           w.Engineer,
+		RunID:          f.opts.Run,
+		AgentID:        fi.Agent.ID,
+		Bead:           bc.Bead,
+		Repo:           bc.Repo,
+		Brief:          bc.Brief,
+		Rules:          bc.Rules,
+		Vibes:          bc.Vibes,
+		PlacementRules: bc.PlacementRules,
+		History:        f.filter.History(t.history),
+		CheckCommand:   bc.CheckCommand,
+		Model:          bc.Model,
+		MaxTurns:       bc.MaxTurns,
+		Timeout:        bc.Timeout,
+		InheritEnv:     bc.InheritEnv,
+		Budget:         bc.Budget,
 	}
 	if w.Engineer == agents.EngineerResolveConflict {
 		req.Conflict = t.conflict
@@ -1472,28 +1477,29 @@ func (f *Feedback) planTester(ctx context.Context, t *fbThread, w FeedbackWork, 
 		items, responses = f.disputedFor(t, w.Lens)
 	}
 	req := agents.TesterRequest{
-		Mode:       w.Tester,
-		Lens:       w.Lens,
-		RunID:      f.opts.Run,
-		AgentID:    fi.Agent.ID,
-		Workdir:    bc.Bead.Worktree,
-		Round:      w.Round,
-		Bead:       bc.Bead,
-		Repo:       bc.Repo,
-		Brief:      bc.Brief,
-		Rules:      bc.Rules,
-		Vibes:      bc.Vibes,
-		History:    f.filter.History(t.history),
-		Report:     t.report,
-		Diff:       f.filter.GitDiff(diff),
-		Items:      items,
-		Responses:  responses,
-		Notes:      f.filter.Texts(append(append([]string(nil), t.notes...), bc.Notes...)),
-		Budget:     bc.Budget,
-		Model:      bc.Model,
-		MaxTurns:   bc.MaxTurns,
-		Timeout:    bc.Timeout,
-		InheritEnv: bc.InheritEnv,
+		Mode:           w.Tester,
+		Lens:           w.Lens,
+		RunID:          f.opts.Run,
+		AgentID:        fi.Agent.ID,
+		Workdir:        bc.Bead.Worktree,
+		Round:          w.Round,
+		Bead:           bc.Bead,
+		Repo:           bc.Repo,
+		Brief:          bc.Brief,
+		Rules:          bc.Rules,
+		Vibes:          bc.Vibes,
+		PlacementRules: bc.PlacementRules,
+		History:        f.filter.History(t.history),
+		Report:         t.report,
+		Diff:           f.filter.GitDiff(diff),
+		Items:          items,
+		Responses:      responses,
+		Notes:          f.filter.Texts(append(append([]string(nil), t.notes...), bc.Notes...)),
+		Budget:         bc.Budget,
+		Model:          bc.Model,
+		MaxTurns:       bc.MaxTurns,
+		Timeout:        bc.Timeout,
+		InheritEnv:     bc.InheritEnv,
 	}
 	f.mu.Unlock()
 

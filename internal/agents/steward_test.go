@@ -379,7 +379,7 @@ func TestStewardAuditValidation(t *testing.T) {
 		} {
 			assert.Contains(t, p.Text, want)
 		}
-		assert.NotContains(t, p.Text, "Placement rules in force", "there are none until an audit has stored some")
+		assert.NotContains(t, p.Text, "## "+agents.PlacementRulesTitle, "there are none until an audit has stored some")
 
 		for name, breakIt := range map[string]func(*agents.AuditRequest){
 			"no flows":    func(r *agents.AuditRequest) { r.Flows = nil },

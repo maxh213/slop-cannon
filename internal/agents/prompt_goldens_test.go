@@ -48,6 +48,15 @@ var pgGoldens = map[string]map[string]string{
 		"po-arbitrate.golden.md": "agents.TestArbitrationPromptGolden",
 		"po-escalate.golden.md":  "agents.TestEscalationPromptGolden",
 	},
+	"testdata/steward": {
+		"po-plan-autopilot-placement.golden.md":           "agents.TestStewardPlacementRulesPromptGoldens",
+		"tester-ux-review-placement.golden.md":            "agents.TestStewardPlacementRulesPromptGoldens",
+		"tester-ux-re_review-placement.golden.md":         "agents.TestStewardPlacementRulesPromptGoldens",
+		"tester-ux-evaluate_pushback-placement.golden.md": "agents.TestStewardPlacementRulesPromptGoldens",
+		"steward-audit-placement.golden.md":               "agents.TestStewardPlacementRulesPromptGoldens",
+		"engineer-implement-placement.golden.md":          "agents.TestStewardPlacementRulesEngineerGoldens",
+		"engineer-address-feedback-placement.golden.md":   "agents.TestStewardPlacementRulesEngineerGoldens",
+	},
 }
 
 // TestPromptGoldenFilesAreAccountedFor is the orphan check for the prompt

@@ -99,6 +99,10 @@ type PlanRequest struct {
 	// means no signals command is configured. Brief mode never has one:
 	// Validate rejects it there, because a brief is the whole scope.
 	Signals *PlanSignals
+	// PlacementRules are the UX steward's placement rules in force, read
+	// for this firing; empty adds no section. They are guidance, never
+	// Rules.
+	PlacementRules []domain.UXRule
 	// Model overrides the cartridge's default model when non-empty.
 	Model string
 	// MaxTurns caps agentic turns; zero means the adapter's default.
@@ -306,7 +310,7 @@ func planInstructions(req PlanRequest) []prompt.Section {
 	if req.Signals != nil && req.Mode != domain.RunModeBrief {
 		secs = append(secs, planSignalsSection(req.Signals))
 	}
-	return secs
+	return withPlacementRules(secs, req.PlacementRules, PlacementRulesForPlan)
 }
 
 // planWhatToDo is the mode-specific method section.

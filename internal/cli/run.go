@@ -1215,6 +1215,21 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		Host: run, Statuses: statusMap, Logger: logger,
 	})
 
+	// The UX steward's placement rules: read afresh for every firing that
+	// carries them, so a set an audit replaces mid-run reaches the next one.
+	// With the steward off there is no reader and no prompt gains a
+	// section (S8).
+	var (
+		placement      *orchestrator.PlacementRuleReader
+		placementRules func() []domain.UXRule
+	)
+	if rc.Effective.Steward.Enabled {
+		placement = orchestrator.NewPlacementRuleReader(
+			orchestrator.PlacementRulesPath(config.StateDir(rc.Run.RepoPath)), set.Filter,
+			func(msg string, err error) { run.Warn(orchestrator.SourceSteward, msg, err) })
+		placementRules = placement.Rules
+	}
+
 	cond, err := orchestrator.NewConductor(orchestrator.ConductorOptions{
 		Run:       run,
 		Beads:     client,
@@ -1225,16 +1240,17 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		// P9-05: the conductor produces the only diff an agent's prompt
 		// renders, so the run's filter — the built-in patterns plus the
 		// configured `exclude` list — goes with it.
-		Filter:       set.Filter,
-		Repo:         scan,
-		Brief:        rc.Run.Brief,
-		Rules:        rules,
-		Vibes:        vibes,
-		CheckCommand: scan.CheckCommand,
-		Model:        rc.Cartridge.Model,
-		Timeout:      limits.AgentTimeout.Duration(),
-		Interval:     runConductorInterval,
-		Logger:       logger,
+		Filter:         set.Filter,
+		Repo:           scan,
+		Brief:          rc.Run.Brief,
+		Rules:          rules,
+		Vibes:          vibes,
+		PlacementRules: placementRules,
+		CheckCommand:   scan.CheckCommand,
+		Model:          rc.Cartridge.Model,
+		Timeout:        limits.AgentTimeout.Duration(),
+		Interval:       runConductorInterval,
+		Logger:         logger,
 		// P9-06: a resume replays bd's comments without re-running any
 		// role check, so the gate reads the thread before the loop does.
 		// Without this the gate's memory is empty on `sc run --resume` and
@@ -1339,6 +1355,7 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		Filter:         set.Filter,
 		Rules:          rules,
 		Vibes:          vibes,
+		PlacementRules: placementRules,
 		Logger:         logger,
 		SettleInterval: runSettleInterval,
 		Status: func() orchestrator.SchedulerStatus {
@@ -1440,7 +1457,7 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 	// P9-06's counters ride with them, so `sc status` can say how much the
 	// rules gate refused and how many beads it is still holding.
 	c.vitals = func() orchestrator.RunVitals {
-		v := orchestrator.Vitals(run.Now(), planner, poller, foreign).WithRules(gate)
+		v := orchestrator.Vitals(run.Now(), planner, poller, foreign).WithRules(gate).WithPlacementRules(placement)
 		if auditor != nil {
 			v = v.WithSteward(auditor)
 		}
