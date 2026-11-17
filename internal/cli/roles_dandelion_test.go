@@ -49,7 +49,7 @@ esac`)
 
 	sel, err := cartridge.BuildSelector(cartridge.Default, eff.Config)
 	require.NoError(t, err)
-	for _, role := range []domain.Role{domain.RolePO, domain.RoleEngineer, domain.RoleTester} {
+	for _, role := range domain.Roles() {
 		s, err := sel.Choose(context.Background(), role)
 		require.NoError(t, err, role)
 		assert.Equal(t, dandelion.Name, s.Name, role)
@@ -64,5 +64,8 @@ esac`)
 	en, err := agents.EnforcementFor(c, cartridge.ToolReadOnly)
 	require.NoError(t, err)
 	assert.True(t, en.Native(), "a planning product owner on dandelion needs native enforcement")
+	en, err = agents.EnforcementFor(c, cartridge.ToolBrowse)
+	require.NoError(t, err)
+	assert.True(t, en.Native(), "a UX steward on dandelion is given its browser through a Claude Code account")
 	assert.Empty(t, router.ArgLists(t), "selecting the cartridge ran a probe round")
 }

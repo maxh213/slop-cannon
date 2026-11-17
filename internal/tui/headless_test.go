@@ -194,6 +194,13 @@ func headlessRecording() []events.Event {
 		events.ArbitrationReceived{Meta: c.meta(), Bead: beadB, Round: 1, Agent: poID, Escalation: &domain.Escalation{
 			Outcome: domain.EscalationBlock, Summary: "the docs bead needs a human", Notes: "the docs site is unreachable",
 		}},
+		events.UXAuditFinished{Meta: c.meta(), Audit: 1, Agent: "steward-audit-1", Outcome: events.UXAuditFiled,
+			Commit: "2b7d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f", Screens: 3, Findings: 2, Beads: 1},
+		events.UXPlanReviewed{Meta: c.meta(), Round: 2, Agent: "steward-plan-2", Outcome: domain.UXPlanRevise,
+			Notes: 1, ReviseItems: 1},
+		events.UXPlanReviewed{Meta: c.meta(), Round: 2, Revision: 1, Agent: "steward-plan-2-r1",
+			Outcome: domain.UXPlanRevise, Notes: 1, ReviseItems: 1, Dropped: 1},
+		events.UXPlanReviewed{Meta: c.meta(), Round: 3, Agent: "steward-plan-3", Outcome: domain.UXPlanApprove, Notes: 2},
 		events.RunPaused{Meta: c.meta(), Reason: "cost_cap"},
 		events.RunResumed{Meta: c.meta(), Reason: "cost_cap raised"},
 		events.RunStopped{Meta: c.meta(), Reason: "key"},

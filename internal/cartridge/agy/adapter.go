@@ -93,6 +93,9 @@ func (a *Adapter) Run(ctx context.Context, spec cartridge.RunSpec) (cartridge.Se
 	if spec.ToolPolicy == cartridge.ToolReadExec {
 		return nil, ErrReadExecUnsupported
 	}
+	if spec.ToolPolicy.AllowsBrowser() {
+		return nil, cartridge.RefuseBrowse(Name)
+	}
 	if spec.ToolPolicy == cartridge.ToolReadOnly {
 		for _, arg := range a.cfg.Args {
 			if arg == flagDisableSlashCommands {

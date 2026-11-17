@@ -423,7 +423,9 @@ func (p *Planner) signalsBacklog(ctx context.Context, ids []domain.BeadID) (unto
 // signalsOutstanding reports whether b is work the run has yet to ship:
 // planned work that is not closed and not parked for a person.
 func signalsOutstanding(b domain.Bead) bool {
-	if planInfrastructure(b) {
+	if planInfrastructure(b) || StewardFiled(b) {
+		// The UX steward's beads are its own backlog, bounded by its own
+		// rule; they do not hold a fix for production back.
 		return false
 	}
 	switch b.State {

@@ -41,10 +41,14 @@ func ToolFlags(p cartridge.ToolPolicy) []string {
 }
 
 // ToolPolicyEnforcement reports the native sandbox enforcement. Codex's
-// read-only sandbox still permits shell and therefore is not read_only.
+// read-only sandbox still permits shell and therefore is not read_only, and
+// Codex is given no browser, so browse is refused. Run checks through here.
 func (a *Adapter) ToolPolicyEnforcement(p cartridge.ToolPolicy) (agents.Enforcement, error) {
 	if !p.Valid() {
 		return agents.Enforcement{}, fmt.Errorf("%w: tool policy %q", domain.ErrUnknownValue, string(p))
+	}
+	if p.AllowsBrowser() {
+		return agents.Enforcement{}, cartridge.RefuseBrowse(Name)
 	}
 	flags := ToolFlags(p)
 	if flags == nil {

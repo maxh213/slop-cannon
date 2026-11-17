@@ -10,9 +10,11 @@ import (
 )
 
 // templateFiles holds the role base prompts: one `<role>.md` per
-// domain.Role and one `lens_<lens>.md` per domain.Lens. They are the only
-// part of a prompt that is fixed at build time; everything else is assembled
-// from the run's configuration and state.
+// domain.Role (the UX steward's carries its principles, the depth rule and
+// two calibration cases) and one `lens_<lens>.md` per domain.Lens, the
+// steward's visual lens included. They are the only part of a prompt that is
+// fixed at build time; everything else is assembled from the run's
+// configuration and state.
 //
 //go:embed templates/*.md
 var templateFiles embed.FS
@@ -42,8 +44,9 @@ func RoleTemplate(r domain.Role) (string, error) {
 	return readTemplate(r.String() + ".md")
 }
 
-// LensTemplate returns the extra paragraph a tester of that lens is given.
-// An unknown lens yields an error wrapping domain.ErrUnknownValue.
+// LensTemplate returns the extra paragraph a tester of that lens is given,
+// or, for [domain.LensVisual], the UX steward on a visual review. An unknown
+// lens yields an error wrapping domain.ErrUnknownValue.
 func LensTemplate(l domain.Lens) (string, error) {
 	if !l.Valid() {
 		return "", fmt.Errorf("%w: lens %q has no prompt template", domain.ErrUnknownValue, string(l))

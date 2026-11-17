@@ -1,0 +1,54 @@
+/* The UX fixture's one stylesheet. Plain and neutral on purpose: the pages
+   exist to reproduce two layouts that overload a person and one that does
+   not, not to look like any product. */
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px/1.5 system-ui, sans-serif; color: #1c1c1c; background: #fafafa; }
+a { color: #0b5cad; }
+header.site { padding: 12px 32px; border-bottom: 1px solid #ddd; background: #fff; }
+main { max-width: 1160px; margin: 0 auto; padding: 24px 32px 64px; }
+h1 { margin: 0 0 8px; font-size: 40px; line-height: 1.2; }
+.tag { margin-left: 12px; font-size: 16px; font-weight: 400; color: #555; }
+button, .button { font: inherit; padding: 14px 24px; margin: 0 10px 14px 0; border: 1px solid #c9c9c9; border-radius: 999px; background: #fff; color: #1c1c1c; cursor: pointer; text-decoration: none; display: inline-block; }
+button.primary { background: #0b6fd0; border-color: #0b6fd0; color: #fff; font-weight: 600; }
+button.danger { color: #a3261f; }
+[role="status"] { min-height: 1.5em; color: #2c6e2f; }
+
+/* chat.html */
+.thread { max-width: 1120px; }
+.message { margin: 28px 0 6px; padding: 18px 26px; border-radius: 26px; width: fit-content; max-width: 640px; }
+.message.person { margin-left: auto; background: #b5eadf; }
+.message.assistant { background: #f5e7d2; }
+.card { display: block; margin-top: 14px; padding: 16px 20px; border-radius: 18px; background: #fff; text-decoration: none; color: inherit; }
+.card small { display: block; letter-spacing: .06em; color: #555; }
+.card strong { display: block; font-size: 20px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; }
+.actions.person { justify-content: flex-end; }
+.actions button { border: 0; background: none; padding: 8px 18px; margin: 0; border-radius: 8px; font-weight: 600; color: #4a4a4a; }
+.actions .label { padding: 8px 18px; font-weight: 600; color: #4a4a4a; }
+.actions time { margin-left: auto; padding: 8px 18px; color: #777; font-family: ui-monospace, monospace; }
+
+/* object.html */
+.crumb { margin: 0 0 4px; color: #555; }
+.version, .made-in { margin: 18px 0; font-size: 20px; }
+.toolbar { margin: 22px 0 6px; max-width: 1000px; }
+.notice { margin: 20px 0; padding: 22px 20px 10px; border-radius: 20px; background: #e4e4e4; font-size: 20px; }
+.notice p { margin: 0 0 14px; }
+.history { margin: 20px 0; padding: 26px 24px; border-radius: 20px; background: #e4e4e4; font-size: 18px; color: #444; }
+.history span { margin-right: 18px; }
+.filter { display: flex; align-items: flex-end; gap: 14px; margin: 24px 0 6px; }
+.filter label { flex: 1; font-weight: 600; }
+.filter input { display: block; width: 100%; margin-top: 8px; padding: 20px 16px; font: inherit; border: 1px solid #b9c4d4; border-radius: 12px; }
+.filter button { margin: 0; }
+.count { margin: 18px 0; }
+table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e2e2e2; }
+th, td { padding: 14px 16px; text-align: left; border-bottom: 1px solid #e9e9e9; }
+
+/* clear.html */
+form.settings { max-width: 520px; }
+form.settings label { display: block; margin: 0 0 18px; font-weight: 600; }
+form.settings input, form.settings select { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; font: inherit; border: 1px solid #b9c4d4; border-radius: 10px; }
+
+@media (max-width: 600px) {
+  main { padding: 16px 16px 48px; }
+  h1 { font-size: 30px; }
+}

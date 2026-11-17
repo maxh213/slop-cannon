@@ -334,6 +334,10 @@ func headlessGlyph(ev events.Event) string {
 		return "✎"
 	case events.PlanReviewed:
 		return "≈"
+	case events.UXAuditFinished:
+		return "◉"
+	case events.UXPlanReviewed:
+		return "◈"
 	case events.BeadCreated:
 		return "+"
 	case events.BeadUpdated:
@@ -396,6 +400,10 @@ func HeadlessLine(ev events.Event) string {
 		return headlessPlan(e)
 	case events.PlanReviewed:
 		return strings.TrimSpace(fmt.Sprintf("plan review %s: %s %s %s", e.Planner, e.Candidate, e.Decision, e.Canonical))
+	case events.UXAuditFinished:
+		return uxAuditLine(e)
+	case events.UXPlanReviewed:
+		return uxPlanReviewLine(e)
 	case events.BeadCreated:
 		return fmt.Sprintf("bead %s created %q (%s, p%d, %s)",
 			e.Bead.ID, e.Bead.Title, headlessBeadType(e.Bead.Type), int(e.Bead.Priority), orDash(string(e.Bead.State)))
@@ -814,4 +822,40 @@ func headlessCount(n int, noun string) string {
 		return fmt.Sprintf("%d %s", n, noun)
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// uxAuditLine is one audit by the UX steward in a sentence: what it looked
+// at and what came of it, or why nothing did.
+func uxAuditLine(e events.UXAuditFinished) string {
+	head := fmt.Sprintf("UX audit %d", e.Audit)
+	counts := fmt.Sprintf("%s, %s", headlessCount(e.Screens, "screen"), headlessCount(e.Findings, "finding"))
+	switch e.Outcome {
+	case events.UXAuditFiled:
+		return fmt.Sprintf("%s filed %s (%s)", head, headlessCount(e.Beads, "bead"), counts)
+	case events.UXAuditClean:
+		return fmt.Sprintf("%s found nothing to change (%s)", head, counts)
+	case events.UXAuditRejected:
+		return strings.TrimSpace(fmt.Sprintf("%s rejected, nothing filed %s", head, parens(e.Err)))
+	default:
+		return strings.TrimSpace(fmt.Sprintf("%s failed %s", head, parens(e.Err)))
+	}
+}
+
+// uxPlanReviewLine is one review of a plan by the UX steward in a sentence:
+// whether the plan went through, went back to the product owner, or lost
+// beads to the veto.
+func uxPlanReviewLine(e events.UXPlanReviewed) string {
+	head := fmt.Sprintf("UX plan review %d", e.Round)
+	if e.Revision > 0 {
+		head += fmt.Sprintf(" (revision %d)", e.Revision)
+	}
+	counts := fmt.Sprintf("%s, %s", headlessCount(e.ReviseItems, "revise item"), headlessCount(e.Notes, "note"))
+	switch {
+	case e.Outcome == domain.UXPlanApprove:
+		return fmt.Sprintf("%s approved the plan (%s)", head, headlessCount(e.Notes, "note"))
+	case e.Vetoed():
+		return fmt.Sprintf("%s vetoed %s (%s)", head, headlessCount(e.Dropped, "bead"), counts)
+	default:
+		return fmt.Sprintf("%s sent the plan back for revision (%s)", head, counts)
+	}
 }

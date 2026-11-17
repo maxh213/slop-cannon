@@ -119,7 +119,7 @@ func checkEnum[T stringEnum, PT interface {
 func TestEnums(t *testing.T) {
 	checkEnum[Role, *Role](t, enumCase[Role]{
 		name: "Role", all: Roles, parse: ParseRole,
-		want: []string{"po", "engineer", "tester"},
+		want: []string{"po", "engineer", "tester", "steward"},
 	})
 	checkEnum[Lens, *Lens](t, enumCase[Lens]{
 		name: "Lens", all: Lenses, parse: ParseLens,
@@ -175,7 +175,7 @@ func TestEnums(t *testing.T) {
 	})
 	checkEnum[MessageType, *MessageType](t, enumCase[MessageType]{
 		name: "MessageType", all: MessageTypes, parse: ParseMessageType,
-		want: []string{"plan", "impl_report", "verdict", "response", "arbitration", "escalation"},
+		want: []string{"plan", "impl_report", "verdict", "response", "arbitration", "escalation", "ux_audit", "ux_plan_review"},
 	})
 }
 

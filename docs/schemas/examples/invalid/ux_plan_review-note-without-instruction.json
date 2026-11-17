@@ -1,0 +1,11 @@
+{
+  "outcome": "approve",
+  "items": [
+    {
+      "bead": "export-csv",
+      "action": "note",
+      "issue": "other",
+      "detail": "Fine as it is."
+    }
+  ]
+}

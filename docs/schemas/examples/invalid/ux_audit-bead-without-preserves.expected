@@ -1,0 +1,2 @@
+structured: result does not match schema (ux_audit): 1 violation(s)
+  - at '/beads/0': missing property 'preserves'

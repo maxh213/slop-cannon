@@ -63,6 +63,8 @@ func permissions(spec cartridge.RunSpec) (map[string]string, error) {
 		permission["edit"] = "allow"
 	case cartridge.ToolReadOnly:
 		return nil, ErrReadOnlyUnavailable
+	case cartridge.ToolBrowse:
+		return nil, cartridge.RefuseBrowse(Name)
 	default:
 		return nil, fmt.Errorf("kilo: unsupported tool policy %q", spec.ToolPolicy)
 	}

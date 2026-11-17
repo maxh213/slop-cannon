@@ -1,0 +1,14 @@
+Chrome for Testing 157.0.8103.15 (playwright chromium v1252)
+  Install location:    /home/user/.cache/ms-playwright/chromium-1252
+  Download url:        https://cdn.playwright.dev/builds/cft/157.0.8103.15/linux64/chrome-linux64.zip
+
+FFmpeg (playwright ffmpeg v1013)
+  Install location:    /home/user/.cache/ms-playwright/ffmpeg-1013
+  Download url:        https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-linux.zip
+  Download fallback 1: https://playwright.download.prss.microsoft.com/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-linux.zip
+  Download fallback 2: https://cdn.playwright.dev/builds/ffmpeg/1013/ffmpeg-linux.zip
+
+Chrome Headless Shell 157.0.8103.15 (playwright chromium-headless-shell v1252)
+  Install location:    /home/user/.cache/ms-playwright/chromium_headless_shell-1252
+  Download url:        https://cdn.playwright.dev/builds/cft/157.0.8103.15/linux64/chrome-headless-shell-linux64.zip
+

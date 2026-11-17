@@ -91,6 +91,9 @@ func Redacted(ev Event, f TextFunc) Event {
 	case PlanProduced:
 		e.Plan = redactPlan(e.Plan, f)
 		return e
+	case UXAuditFinished:
+		e.Err = f(e.Err)
+		return e
 	case BeadCreated:
 		e.Bead = redactBead(e.Bead, f)
 		return e
@@ -209,10 +212,30 @@ func RedactMessage(msg any, f TextFunc) any {
 		return redactResponse(v, f)
 	case []domain.Response:
 		return redactSlice(v, func(r domain.Response) domain.Response { return redactResponse(r, f) })
+	case domain.ResponseSet:
+		v.Responses = redactSlice(v.Responses, func(r domain.Response) domain.Response { return redactResponse(r, f) })
+		v.Demo = redactDemo(v.Demo, f)
+		return v
 	case domain.Arbitration:
 		return redactArbitration(v, f)
 	case []domain.Arbitration:
 		return redactSlice(v, func(a domain.Arbitration) domain.Arbitration { return redactArbitration(a, f) })
+	case domain.UXAudit:
+		return redactUXAudit(v, f)
+	case *domain.UXAudit:
+		if v == nil {
+			return v
+		}
+		out := redactUXAudit(*v, f)
+		return &out
+	case domain.UXPlanReview:
+		return redactUXPlanReview(v, f)
+	case *domain.UXPlanReview:
+		if v == nil {
+			return v
+		}
+		out := redactUXPlanReview(*v, f)
+		return &out
 	case domain.Escalation:
 		return redactEscalation(v, f)
 	case *domain.Escalation:
@@ -288,7 +311,21 @@ func redactReport(r domain.ImplReport, f TextFunc) domain.ImplReport {
 	r.Summary, r.HowToVerify = f(r.Summary), f(r.HowToVerify)
 	r.FilesChanged = redactSlice(r.FilesChanged, f)
 	r.Risks, r.Questions = redactSlice(r.Risks, f), redactSlice(r.Questions, f)
+	r.Demo = redactDemo(r.Demo, f)
 	return r
+}
+
+// redactDemo rewrites a visual demo's steps and notes, on a copy: the
+// engineer wrote every word of it, the paths to open included.
+func redactDemo(d *domain.Demo, f TextFunc) *domain.Demo {
+	if d == nil {
+		return nil
+	}
+	out := domain.Demo{Notes: f(d.Notes)}
+	out.Steps = redactSlice(d.Steps, func(s domain.DemoStep) domain.DemoStep {
+		return domain.DemoStep{Open: f(s.Open), Do: f(s.Do), LookFor: f(s.LookFor)}
+	})
+	return &out
 }
 
 // redactSlice returns a new slice with fn applied to every element, or nil
@@ -303,4 +340,45 @@ func redactSlice[T any](in []T, fn func(T) T) []T {
 		out[i] = fn(v)
 	}
 	return out
+}
+
+// redactUXAudit rewrites the prose of a UX steward's report: what it read
+// off the product's screens and what it wrote about them. The ids, the
+// keys, the screenshot file names and the enumerated values are sc's
+// vocabulary and stay.
+func redactUXAudit(a domain.UXAudit, f TextFunc) domain.UXAudit {
+	a.Summary = f(a.Summary)
+	a.Screens = redactSlice(a.Screens, func(s domain.UXScreen) domain.UXScreen {
+		s.Title, s.Flow, s.URL, s.Purpose = f(s.Title), f(s.Flow), f(s.URL), f(s.Purpose)
+		return s
+	})
+	a.Findings = redactSlice(a.Findings, func(x domain.UXFinding) domain.UXFinding {
+		x.Evidence = f(x.Evidence)
+		return x
+	})
+	a.Beads = redactSlice(a.Beads, func(b domain.UXAuditBead) domain.UXAuditBead {
+		b.Title, b.Description = f(b.Title), f(b.Description)
+		b.Acceptance = redactSlice(b.Acceptance, func(s string) string { return f(s) })
+		b.Preserves = redactSlice(b.Preserves, func(p domain.UXPreserve) domain.UXPreserve {
+			p.Capability, p.Now, p.After = f(p.Capability), f(p.Now), f(p.After)
+			return p
+		})
+		return b
+	})
+	a.Rules = redactSlice(a.Rules, func(r domain.UXRule) domain.UXRule {
+		r.Surface, r.Rule = f(r.Surface), f(r.Rule)
+		return r
+	})
+	return a
+}
+
+// redactUXPlanReview rewrites the prose of a UX steward's plan review: what
+// it says is wrong and what it asks for. The bead keys, actions and issues
+// are sc's vocabulary and stay, so the items still match the plan.
+func redactUXPlanReview(r domain.UXPlanReview, f TextFunc) domain.UXPlanReview {
+	r.Items = redactSlice(r.Items, func(it domain.UXPlanReviewItem) domain.UXPlanReviewItem {
+		it.Detail, it.Instruction = f(it.Detail), f(it.Instruction)
+		return it
+	})
+	return r
 }

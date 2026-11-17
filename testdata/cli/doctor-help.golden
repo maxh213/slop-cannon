@@ -10,6 +10,10 @@ Check that everything a run needs is installed and configured:
              gates and external PR review)
   cartridge  every configured cartridge CLI is on PATH (failure when the
              active one is missing)
+  steward    only while steward.enabled is true: the serve command is set,
+             the flows and principles files can be read, the browser server
+             and the Chromium it needs are installed, and the steward's
+             cartridge can be given a browser
   repo       --repo is a git repository with a clean working tree (warning)
   .gitignore ignores .env, so an agent cannot commit a credential (warning)
   .beads     present (warning: it is initialised on the first run)

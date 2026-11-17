@@ -89,6 +89,10 @@ type PlanRequest struct {
 	Roles []domain.Role
 	// Labels are extra labels for every work bead.
 	Labels []string
+	// Metadata is extra metadata for every work bead, on top of
+	// WorkMetadata: the UX steward's audits stamp MetaAudit with it. A key
+	// WorkMetadata already sets is not overridden.
+	Metadata map[string]any
 	// CommitMessage is the Dolt commit message; empty means a generated one.
 	CommitMessage string
 }
@@ -205,7 +209,7 @@ func buildPlan(req PlanRequest) (planBuild, error) {
 			Priority:    pb.Priority,
 			Description: pb.Description,
 			Labels:      append([]string(nil), labels...),
-			Metadata:    GraphMetadata(planBeadMetadata(req.Run, pb)),
+			Metadata:    GraphMetadata(planBeadMetadata(req.Run, pb, req.Metadata)),
 			ParentKey:   b.epicKey,
 			ParentID:    domain.BeadID(epic),
 		})
@@ -553,11 +557,17 @@ func (c *Client) ApplyPlan(ctx context.Context, req PlanRequest, dryRun bool) (P
 	return out, nil
 }
 
-// planBeadMetadata is WorkMetadata plus the sc_timeout the plan asked for.
-func planBeadMetadata(run domain.RunID, pb domain.PlanBead) map[string]any {
+// planBeadMetadata is WorkMetadata plus the sc_timeout the plan asked for
+// and whatever the request adds to every work bead.
+func planBeadMetadata(run domain.RunID, pb domain.PlanBead, extra map[string]any) map[string]any {
 	m := WorkMetadata(run, pb.Size)
 	if t := strings.TrimSpace(pb.Timeout); t != "" {
 		m[MetaTimeout] = t
+	}
+	for k, v := range extra {
+		if _, taken := m[k]; !taken {
+			m[k] = v
+		}
 	}
 	return m
 }

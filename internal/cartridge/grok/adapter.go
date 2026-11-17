@@ -102,6 +102,9 @@ func (a *Adapter) Run(ctx context.Context, spec cartridge.RunSpec) (cartridge.Se
 	if spec.ToolPolicy == cartridge.ToolReadOnly {
 		return nil, errReadOnlyUnsupported
 	}
+	if spec.ToolPolicy.AllowsBrowser() {
+		return nil, cartridge.RefuseBrowse(Name)
+	}
 	promptFile, err := writePromptFile(spec.Prompt)
 	if err != nil {
 		return nil, cartridge.NewError(cartridge.KindCrash, a.name, "could not write prompt file", err)

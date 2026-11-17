@@ -95,12 +95,30 @@ line and the column of the offending value like every other parse error
 | `limits.max_cost_usd` | number ≥ 0 | `0` (unlimited) | both | Opt-in cost budget, same semantics as `max_tokens` — including the overshoot, the fact that the budget survives `--resume`, and the fact that the cost is recorded and shown by `sc status` whether or not this key is set. It waits for a cartridge that reports a price: an adapter whose CLI prints tokens but no cost never trips it, however long the run goes on. |
 | `limits.max_plan_rejections` | integer ≥ 1 | `2` | both | How many plans in a row the planning validator may reject before the run gives up on that round of planning (P6-19). One rejection has already cost two plans: a rule failure is retried once inside the firing itself. A brief run that gives up finishes and says so; an autopilot run cools off and plans again (D-18). **The floor of 1 is deliberate**: the Go option behind this key (`orchestrator.PlannerOptions.RejectionLimit`) reads a negative value as "never give up", and the file cannot say that on purpose — a plan the validator keeps rejecting is a plan that keeps costing a product owner session, and in autopilot, which never ends on its own (D-18), "never give up" is a run that plans for ever with nothing to show. An embedder that wants it can pass the option; a config file cannot ask for it (P9-14). |
 | `limits.max_plan_failures` | integer ≥ 1 | `5` | both | How many planning firings in a row may fail for a reason that is not the plan's fault — a cartridge crash, an agent timeout, an unreadable rules file — before the run gives up on that round the same way. Looser than `max_plan_rejections` because the supervisor has already spent its own retries on those failures. Its floor of 1 is deliberate for the same reason. |
+| `steward.enabled` | bool | `false` | both | The master switch of the UX steward: an agent that uses the running app in a browser, files what it finds as beads, reviews plans and looks at user-facing changes. While it is `true`, `serve_command` and `flows` must be set, and `ui_paths` too unless `visual_review` is `false`; the configuration is refused otherwise. A run refuses to start when the steward's cartridge cannot be handed a browser (only Claude Code can, directly or through Dandelion; see `roles.steward.cartridge`). `sc doctor` adds its `steward:` rows while this is on. See [The UX steward](#the-ux-steward-steward). |
+| `steward.serve_command` | string | `""` | both | The command that starts the app. Required while the steward is on, and the one key `sc demo` needs. `sc` runs it with `sh -c` in the copy of the repository being served, with your whole environment plus `SC_UX_PORT`, `SC_UX_BASE_URL`, `SC_UX_ID` and `SC_UX_KIND`. It must listen on `127.0.0.1:$SC_UX_PORT`, stay in the foreground and exit on SIGTERM. |
+| `steward.ready_path` | string | `"/"` | both | `sc` polls `GET $SC_UX_BASE_URL<ready_path>` once a second until it answers 2xx; the app counts as up from then. It must start with `/`. A redirect is not an answer, so name a path that answers 200 itself and needs no sign-in. |
+| `steward.serve_timeout` | duration > 0 | `"10m"` | both | How long the app has from its start to its first 2xx. After that `sc` stops the command with everything it started, and reports the failure with the last 4 KiB of what it printed. |
+| `steward.flows` | string array | `[]` | both | Markdown files that tell the steward how to sign in and which journeys to walk. At least one is required while the steward is on. Same path and file rules as `rules`: relative to the config file's directory (a file in the repository's `docs/` is `../docs/flows.md`) or absolute, existing, UTF-8 text, at most 64 KiB. The files are checked when a run starts and by `sc doctor`, not when the configuration is loaded. |
+| `steward.principles` | string array | `[]` | both | Files of product-specific UX principles, given to the steward after its built-in ones. Same file rules as `flows`. |
+| `steward.ui_paths` | string array | `[]` | both | Path globs in the syntax `exclude` takes. A bead whose diff touches one is user-facing, which is what the steward's visual review looks at. Required non-empty while `visual_review` is `true`. |
+| `steward.viewports` | string array | `["1280x800", "390x844"]` | both | The sizes the steward's browser looks at a page in, each `WIDTHxHEIGHT` in CSS pixels. At least one. |
+| `steward.audit_every` | integer ≥ 0 | `10` | both | Work beads closed between two automatic audits. `0` means no automatic audits. |
+| `steward.audit_min_interval` | duration > 0 | `"2h"` | both | The least time between two automatic audits. |
+| `steward.max_beads_per_audit` | integer ≥ 1 | `3` | both | The most beads one audit may propose. An audit that proposes more is rejected, never trimmed. |
+| `steward.audit_timeout` | duration > 0 | `"45m"` | both | Maximum wall-clock time for one audit. |
+| `steward.plan_review` | bool | `true` | both | Whether the steward reviews the product owner's plans (autopilot). |
+| `steward.max_plan_revisions` | integer ≥ 0 | `1` | both | How many times the product owner may revise a plan the steward objects to before the steward's veto falls. |
+| `steward.visual_review` | bool | `true` | both | Whether the steward looks at beads whose diff touches `ui_paths`. |
+| `steward.visual_timeout` | duration > 0 | `"20m"` | both | Maximum wall-clock time for one visual review. |
+| `steward.max_servers` | integer ≥ 1 | `2` | both | Copies of the app served at once in one run, audits and visual reviews together. Audits use at most one. |
+| `steward.browser_command` | string array | `["npx", "-y", "@playwright/mcp@0.0.84"]` | both | The command that starts the browser server a steward session is given; `sc` appends the flags that keep the browser to the served app. Its first word must be on `PATH`. The server runs one Chromium build of its own, which `sc doctor` checks and names the install command for. See [cartridges.md](cartridges.md#the-browser-of-a-browse-firing) before changing it. |
 | `cartridges.<name>.model` | string | `""` | global | Model passed to the CLI, e.g. `fable` for Claude Code. For `dandelion` it is the router's mode instead and must be `high` (`dandelion route --high`), `standard` or empty (`dandelion route`); the router names the real model (D-30). |
 | `cartridges.<name>.command` | string | `<name>` (`cursor-agent` for `cursor`) | global | Executable to run instead of the default (a full path or a different binary). For `dandelion`, the router; each delegated driver's binary is looked up on `PATH`. |
 | `cartridges.<name>.args` | string array | `[]` | global | Extra arguments prepended to every invocation. For `dandelion`, appended to the `dandelion route` call. |
 | `cartridges.<name>.env` | table of strings | `{}` | global | Extra environment variables for the CLI process. For `dandelion`, set on the router and delegated CLI. Account-home variables such as `DANDELION_CLAUDE_WORK_CONFIG_DIR` and `DANDELION_CODEX_ANIMUS_HOME` are read here first. |
-| `roles.<role>.cartridge` | string | `""` | both | Per-role cartridge override (`po`, `engineer`, `tester`), D-12: that role's agents fire on this configured cartridge, with its own `model`, instead of the active one. The role falls back to the active cartridge, with a warning, when this one fails its Detect probe. |
-| `roles.<role>.model` | string | `""` | both | Per-role model (`po`, `engineer`, `tester`): that role's agents are fired with this model instead of the cartridge's own, e.g. `roles.po.model = "claude-opus-5-5"` for a stronger planner while engineers and testers stay on the cartridge's model. Applies to every firing of the role, planning and arbitration alike. For a role on `dandelion`, `standard` or `high` selects the per-firing route mode (case and whitespace tolerated); empty, other and legacy values fall back to the configured Dandelion mode, and the real routed model still replaces `spec.Model`. Role models are effective config, not `ConfigSnapshot` fields: current repo role-model changes apply on the next ordinary resume, while the active cartridge and its default model/mode stay frozen (D-39). |
+| `roles.<role>.cartridge` | string | `""` | both | Per-role cartridge override (`po`, `engineer`, `tester`, `steward`), D-12: that role's agents fire on this configured cartridge, with its own `model`, instead of the active one. The role falls back to the active cartridge, with a warning, when this one fails its Detect probe. |
+| `roles.<role>.model` | string | `""` | both | Per-role model (`po`, `engineer`, `tester`, `steward`): that role's agents are fired with this model instead of the cartridge's own, e.g. `roles.po.model = "claude-opus-5-5"` for a stronger planner while engineers and testers stay on the cartridge's model. Applies to every firing of the role, planning and arbitration alike. For a role on `dandelion`, `standard` or `high` selects the per-firing route mode (case and whitespace tolerated); empty, other and legacy values fall back to the configured Dandelion mode, and the real routed model still replaces `spec.Model`. Role models are effective config, not `ConfigSnapshot` fields: current repo role-model changes apply on the next ordinary resume, while the active cartridge and its default model/mode stay frozen (D-39). |
 
 A budget pause is cleared from the TUI (`p` resumes a paused run), and only
 from there: `sc resume` restarts an *earlier* run from disk rather than
@@ -214,6 +232,55 @@ provider. Kilo is a standard-route balance fallback only and never joins the
 high chain. See
 [cartridges.md § Dandelion](cartridges.md#dandelion-dandelion).
 
+
+## The UX steward (`[steward]`)
+
+The `[steward]` keys are read like `signals_command`: they are effective
+configuration, read again on `--resume` rather than frozen with the run, so
+a resumed run uses what the files say now. Every one of them is replaced by
+the higher layer, the lists included: a repository's `flows` replace the
+global ones rather than adding to them.
+
+```toml
+[steward]
+enabled = true
+serve_command = "bin/serve-demo"
+ready_path = "/healthz"
+flows = ["../docs/ux-flows.md"]
+ui_paths = ["web/*", "templates/*"]
+
+[roles.steward]
+cartridge = "claude"
+```
+
+What `sc` promises the serve command, and what it expects back:
+
+- It is run with `sh -c`, in the copy of the repository being served, with
+  your whole environment and four more variables. `SC_UX_PORT` is a free
+  loopback port `sc` chose. `SC_UX_BASE_URL` is `http://127.0.0.1:<port>`.
+  `SC_UX_ID` is a short name unique to this served copy (letters, digits
+  and `_`), for naming a database or a data directory nothing else uses.
+  `SC_UX_KIND` is `audit`, `visual` or `demo`.
+- It must listen on `127.0.0.1:$SC_UX_PORT`, stay in the foreground, prepare
+  its own demo data, use no real external service, and exit on SIGTERM.
+- `sc` stops it on every way out: SIGTERM to its whole process group, a few
+  seconds of grace, then SIGKILL, and anything that left the group is
+  stopped too.
+
+`sc demo` serves the app the same way for a person, with `SC_UX_KIND=demo`,
+and needs only `serve_command`. It is the quickest way to try a serve
+command before turning the steward on.
+
+What the steward does with all this (audits, plan reviews, visual reviews
+and placement rules), the rest of the contract (answer on `127.0.0.1` and
+never redirect to `localhost`, serve your own assets, seed your own data),
+and a worked example are in [ux-steward.md](ux-steward.md).
+`steward.audit_timeout` and `steward.visual_timeout` bound one firing each,
+from the moment the app is up; `steward.serve_timeout` is spent before
+that. With no `[steward]` table, or `enabled = false`, there is no steward
+firing, no new prompt section and no new gate; only `sc audit` and `sc demo`
+read the table then.
+
 ## Secrets: withheld files and masked values
 
 Two different leaks need two different tools, and `sc` applies both (P9-05,
@@ -279,6 +346,9 @@ remaining slot to testers so each engineer can have three reviewers. A
 parallel planning demand instead reserves all `po_planners` slots atomically,
 as described in the key table; overall used slots still cannot exceed `ammo`.
 Planning and arbitration caps are independent.
+The UX steward ([ux-steward.md](ux-steward.md)) has no slots of its own: its
+audits and visual reviews spend a tester's slot and its plan reviews run in
+the planning slot, so turning it on changes nothing in this table.
 
 | ammo | PO | engineers | testers |
 |---|---|---|---|

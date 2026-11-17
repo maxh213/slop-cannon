@@ -86,6 +86,7 @@ func TestToolPolicyParseAndMarshal(t *testing.T) {
 		{"read_only", ToolReadOnly, true},
 		{"READ-EXEC", ToolReadExec, true},
 		{"  read_write ", ToolReadWrite, true},
+		{"Browse", ToolBrowse, true},
 		{"", "", false},
 		{"write", "", false},
 	}
@@ -102,7 +103,7 @@ func TestToolPolicyParseAndMarshal(t *testing.T) {
 			assert.True(t, got.Valid())
 		})
 	}
-	assert.Equal(t, []ToolPolicy{ToolReadOnly, ToolReadExec, ToolReadWrite}, ToolPolicies())
+	assert.Equal(t, []ToolPolicy{ToolReadOnly, ToolBrowse, ToolReadExec, ToolReadWrite}, ToolPolicies())
 
 	// JSON round trip through a struct, including the zero value.
 	type wrap struct {
@@ -126,6 +127,12 @@ func TestToolPolicyParseAndMarshal(t *testing.T) {
 	assert.False(t, ToolReadExec.AllowsWrite())
 	assert.True(t, ToolReadWrite.AllowsExec())
 	assert.True(t, ToolReadWrite.AllowsWrite())
+	// browse is read_only plus a browser, not a step towards read_exec.
+	assert.False(t, ToolBrowse.AllowsExec())
+	assert.False(t, ToolBrowse.AllowsWrite())
+	for _, p := range ToolPolicies() {
+		assert.Equal(t, p == ToolBrowse, p.AllowsBrowser(), p)
+	}
 	assert.Equal(t, "read_exec", ToolReadExec.String())
 }
 

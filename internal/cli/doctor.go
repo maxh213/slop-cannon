@@ -16,7 +16,9 @@ import (
 
 	"slop-cannon/internal/agents"
 	"slop-cannon/internal/beads"
+	"slop-cannon/internal/cartridge"
 	"slop-cannon/internal/config"
+	"slop-cannon/internal/domain"
 	"slop-cannon/internal/proc"
 )
 
@@ -53,6 +55,24 @@ const (
 	doctorHintDoltUnknown = "run bd context --json in the repository to see which backend beads resolved"
 )
 
+// Hints of the steward rows, which appear only while steward.enabled is
+// true. The cartridge row's hint is stewardFix, the same words the run's
+// own refusal carries.
+const (
+	doctorHintStewardFile    = "fix the path under [steward] in the repo config or remove it; the file must be UTF-8 text of at most 64 KiB"
+	doctorHintStewardBrowser = "install Node.js, which brings npx, or set steward.browser_command to the command that starts the browser server"
+)
+
+// doctorStewardProbeTimeout bounds asking the browser server which Chromium
+// it needs. The first run of a pinned npx package downloads it, so this is
+// longer than the other probes.
+const doctorStewardProbeTimeout = 90 * time.Second
+
+// doctorStewardInstall are the arguments, after steward.browser_command,
+// that install the Chromium the browser server needs into Playwright's
+// cache; with --dry-run they only say where it would go.
+var doctorStewardInstall = []string{"install-browser", "chrome-for-testing"}
+
 // doctorHintBeads names the exact init command EnsureInitialised runs (D-13).
 var doctorHintBeads = "sc will run " + beads.InitCommandLine() + " on the first run (D-13)"
 
@@ -69,8 +89,8 @@ const (
 // DoctorCheck is one row of the sc doctor report.
 type DoctorCheck struct {
 	// Name identifies the check: "git", "bd", "dolt", "beads", "gh",
-	// "config", "cartridge", "cartridge:<name>", "repo", ".gitignore", or
-	// ".beads".
+	// "config", "cartridge", "cartridge:<name>", "steward:<what>", "repo",
+	// ".gitignore", or ".beads".
 	Name string `json:"name"`
 	// Status is pass, warn, or fail.
 	Status DoctorStatus `json:"status"`
@@ -136,6 +156,10 @@ const doctorLong = `Check that everything a run needs is installed and configure
              gates and external PR review)
   cartridge  every configured cartridge CLI is on PATH (failure when the
              active one is missing)
+  steward    only while steward.enabled is true: the serve command is set,
+             the flows and principles files can be read, the browser server
+             and the Chromium it needs are installed, and the steward's
+             cartridge can be given a browser
   repo       --repo is a git repository with a clean working tree (warning)
   .gitignore ignores .env, so an agent cannot commit a credential (warning)
   .beads     present (warning: it is initialised on the first run)
@@ -200,6 +224,7 @@ func RunDoctor(ctx context.Context, repo string) *DoctorReport {
 
 	report.add(doctorGH(ctx))
 	report.add(doctorCartridges(ctx, repo)...)
+	report.add(doctorSteward(ctx, repo)...)
 	report.add(doctorRepo(ctx, repo, root, inRepo, gitOK))
 	if inRepo {
 		report.add(doctorGitignore(root))
@@ -398,6 +423,174 @@ func doctorCartridge(ctx context.Context, name string, cart config.Cartridge, ac
 	tool, err := proc.Probe(ctx, proc.Spec{Command: bin, Args: []string{"--version"}, InheritEnv: doctorInherit, Timeout: doctorTimeout})
 	if err == nil && tool.HasVersion {
 		c.Detail = fmt.Sprintf("%s: %s (%s)", label, tool.Version, path)
+	}
+	return c
+}
+
+// doctorSteward checks what an enabled UX steward needs before it can look
+// at anything: a command to start the app, flows and principles files it
+// can be given, the browser server's launcher and the Chromium that server
+// runs, and a cartridge that can be handed a browser. With the steward off
+// there are no rows at all: nothing about it is in use. A configuration
+// that does not load is the config row's to report.
+func doctorSteward(ctx context.Context, repo string) []DoctorCheck {
+	eff, err := config.Load(repo)
+	if err != nil || !eff.Steward.Enabled {
+		return nil
+	}
+	st := eff.Steward
+	checks := []DoctorCheck{doctorStewardServe(st)}
+	checks = append(checks, doctorStewardFiles(st)...)
+	browser, found := doctorStewardBrowser(st)
+	checks = append(checks, browser)
+	if found {
+		checks = append(checks, doctorStewardChromium(ctx, eff))
+	}
+	return append(checks, doctorStewardCartridge(eff))
+}
+
+// doctorStewardServe reports the command that starts the app, and how sc
+// will know the app is up. An enabled steward with no serve command never
+// reaches this row: that configuration does not load, and the config row
+// says which key is missing.
+func doctorStewardServe(st config.Steward) DoctorCheck {
+	return DoctorCheck{
+		Name: "steward:serve", Status: DoctorPass,
+		Detail: fmt.Sprintf("%s (ready when %s answers 2xx, within %s)",
+			strings.TrimSpace(st.ServeCommand), st.ReadyPath, st.ServeTimeout),
+	}
+}
+
+// doctorStewardFiles reports whether every flows file, and every principles
+// file when there are any, can be given to the steward.
+func doctorStewardFiles(st config.Steward) []DoctorCheck {
+	problems := st.CheckFiles()
+	row := func(name, key string, files []string) DoctorCheck {
+		c := DoctorCheck{Name: name}
+		var bad []*config.StewardFileError
+		for _, p := range problems {
+			if p.Key == key {
+				bad = append(bad, p)
+			}
+		}
+		if len(bad) > 0 {
+			c.Status, c.Hint = DoctorFail, doctorHintStewardFile
+			c.Detail = fmt.Sprintf("%d of %d cannot be given to the steward: %s", len(bad), len(files), bad[0].Err)
+			return c
+		}
+		c.Status = DoctorPass
+		c.Detail = fmt.Sprintf("%d readable: %s", len(files), strings.Join(files, ", "))
+		return c
+	}
+	checks := []DoctorCheck{row("steward:flows", config.KeyStewardFlows, st.Flows)}
+	if len(st.Principles) > 0 {
+		checks = append(checks, row("steward:principles", config.KeyStewardPrinciples, st.Principles))
+	}
+	return checks
+}
+
+// doctorStewardBrowser checks that the first word of steward.browser_command
+// is on PATH. found reports whether it is, so the Chromium row can ask it.
+func doctorStewardBrowser(st config.Steward) (c DoctorCheck, found bool) {
+	c = DoctorCheck{Name: "steward:browser"}
+	bin := st.BrowserCommand[0]
+	path, err := proc.LookPath(bin)
+	if err != nil {
+		c.Status, c.Hint = DoctorFail, doctorHintStewardBrowser
+		c.Detail = fmt.Sprintf("%q not found on PATH", bin)
+		return c, false
+	}
+	c.Status = DoctorPass
+	c.Detail = fmt.Sprintf("%s (%s)", strings.Join(st.BrowserCommand, " "), path)
+	return c, true
+}
+
+// doctorStewardChromiumLine matches what the browser server's installer
+// prints with --dry-run for the Chromium it runs, and where it keeps it:
+//
+//	Chrome for Testing 157.0.8103.15 (playwright chromium v1252)
+//	  Install location:    /home/user/.cache/ms-playwright/chromium-1252
+var doctorStewardChromiumLine = regexp.MustCompile(`(?m)^(\S.*\(playwright chromium v[0-9]+\))[ \t]*\r?\n[ \t]+Install location:[ \t]*(\S.*?)[ \t]*\r?$`)
+
+// doctorStewardInstalledMarker is the file Playwright writes into a
+// browser's directory once its download is complete.
+const doctorStewardInstalledMarker = "INSTALLATION_COMPLETE"
+
+// doctorStewardChromium checks that the Chromium the browser server runs is
+// installed. It asks the server itself, through its installer's dry run,
+// which build that is and where it keeps it, so the answer follows
+// steward.browser_command rather than a table in sc; a command that names
+// its own browser with --executable-path is checked for that file instead.
+// The failing row carries the exact command that installs the build.
+func doctorStewardChromium(ctx context.Context, eff *config.Effective) DoctorCheck {
+	c := DoctorCheck{Name: "steward:chromium"}
+	command := eff.Steward.BrowserCommand
+	install := strings.Join(append(append([]string(nil), command...), doctorStewardInstall...), " ")
+	for i, arg := range command {
+		if arg != "--executable-path" || i+1 >= len(command) {
+			continue
+		}
+		exe := command[i+1]
+		if info, err := os.Stat(exe); err != nil || info.IsDir() {
+			c.Status = DoctorFail
+			c.Detail = "steward.browser_command names a browser that is not there: " + exe
+			c.Hint = "point --executable-path at a Chromium or Chrome binary, or drop it so the browser server uses its own build"
+			return c
+		}
+		c.Status, c.Detail = DoctorPass, exe+" (named by --executable-path in steward.browser_command)"
+		return c
+	}
+
+	// The server looks in the cache its environment names; under a run that
+	// is the steward's cartridge's environment, so the probe is given the
+	// same one.
+	var env map[string]string
+	if name, ok := eff.CartridgeFor(domain.RoleSteward); ok {
+		env = eff.Cartridges[name].Env
+	}
+	args := append(append(append([]string(nil), command[1:]...), doctorStewardInstall...), "--dry-run")
+	res, err := proc.Run(ctx, proc.Spec{
+		Command: command[0], Args: args, Env: env,
+		InheritEnv: cartridge.DefaultInheritEnv(), Timeout: doctorStewardProbeTimeout,
+	})
+	m := doctorStewardChromiumLine.FindStringSubmatch(res.Stdout + "\n" + res.Stderr)
+	if err != nil || m == nil {
+		why := "its answer named no Chromium"
+		if err != nil {
+			why = doctorErr(err)
+		}
+		c.Status = DoctorWarn
+		c.Detail = "could not ask the browser server which Chromium it needs: " + why
+		c.Hint = "the steward's browser will say so on its first use if the build is missing; this installs it: " + install
+		return c
+	}
+	build, dir := m[1], m[2]
+	if _, err := os.Stat(filepath.Join(dir, doctorStewardInstalledMarker)); err != nil {
+		c.Status = DoctorFail
+		c.Detail = fmt.Sprintf("the browser server's Chromium is not installed: %s belongs in %s", build, dir)
+		c.Hint = "install it with: " + install
+		return c
+	}
+	c.Status, c.Detail = DoctorPass, fmt.Sprintf("%s in %s", build, dir)
+	return c
+}
+
+// doctorStewardCartridge checks that the cartridge the steward fires on can
+// be given a browser: the same question a run asks before it starts.
+func doctorStewardCartridge(eff *config.Effective) DoctorCheck {
+	c := DoctorCheck{Name: "steward:cartridge"}
+	name, en, err := stewardBrowse(eff)
+	var refused *StewardCartridgeError
+	switch {
+	case errors.As(err, &refused):
+		c.Status, c.Hint = DoctorFail, stewardFix
+		c.Detail = fmt.Sprintf("%s cannot be given a browser, and the steward looks at the app through one", name)
+	case err != nil:
+		c.Status, c.Hint = DoctorFail, stewardFix
+		c.Detail = "the steward has no cartridge to fire on: " + err.Error()
+	default:
+		c.Status = DoctorPass
+		c.Detail = fmt.Sprintf("%s can be given a browser (%s)", name, en.Mode)
 	}
 	return c
 }

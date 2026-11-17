@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · Workspace</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><a href="index.html">Workspace</a></header>
+<main>
+<h1>Settings</h1>
+<form class="settings" id="settings">
+<label>Display name <input type="text" name="name" value="Sam Example"></label>
+<label>Email <input type="email" name="email" value="sam@example.com"></label>
+<label>Language <select name="language"><option>English</option><option>Norwegian</option><option>German</option></select></label>
+<button type="submit" class="primary">Save changes</button>
+</form>
+<p role="status" id="status"></p>
+</main>
+<script>
+// The fixture has no server behind it: saving only says that it ran.
+document.getElementById('settings').addEventListener('submit', function (e) {
+  e.preventDefault();
+  document.getElementById('status').textContent = 'Saved.';
+});
+</script>
+</body>
+</html>

@@ -22,7 +22,8 @@ import (
 //
 //  1. Which cartridge.ToolPolicy does a firing run under? That follows from
 //     the role and the task: the product owner researches read-only, testers
-//     may run commands but not edit, engineers may do everything. See
+//     may run commands but not edit, engineers may do everything, and the UX
+//     steward reads and looks at the running product in a browser. See
 //     [Policy] and [ApplyPolicy].
 //  2. How will the chosen cartridge actually enforce that policy? Adapters
 //     differ, so the mapping lives behind a per-adapter method
@@ -36,7 +37,9 @@ import (
 //     orchestrator's supervisor makes (P6-20) and reports back as
 //     [EnforceCopiedWorktree]. A caller that cannot make that copy gets
 //     [ErrCopyWorktreeUnimplemented] from [Enforcement.Check] rather than an
-//     unrestricted agent.
+//     unrestricted agent. browse is the exception: a copied worktree
+//     neither supplies a browser nor confines one, so such an adapter is
+//     refused outright (cartridge.ErrBrowseUnsupported).
 
 // rolePolicies is the tool policy each role runs under when no task narrows
 // it (D-05 roles; see the per-role Phase 5 tasks).
@@ -44,6 +47,9 @@ var rolePolicies = map[domain.Role]cartridge.ToolPolicy{
 	domain.RolePO:       cartridge.ToolReadOnly,
 	domain.RoleEngineer: cartridge.ToolReadWrite,
 	domain.RoleTester:   cartridge.ToolReadExec,
+	// The steward's job is to look at the running product, so its default
+	// is the browser; reviewing a plan narrows it to read_only below.
+	domain.RoleSteward: cartridge.ToolBrowse,
 }
 
 // taskRule is the role that performs a task and the policy it needs.
@@ -66,11 +72,15 @@ var taskPolicies = map[events.Task]taskRule{
 	events.TaskReview:           {domain.RoleTester, cartridge.ToolReadExec},
 	events.TaskEvaluatePushback: {domain.RoleTester, cartridge.ToolReadExec},
 	events.TaskReviewPR:         {domain.RoleTester, cartridge.ToolReadExec},
+	events.TaskAudit:            {domain.RoleSteward, cartridge.ToolBrowse},
+	events.TaskUXPlanReview:     {domain.RoleSteward, cartridge.ToolReadOnly},
+	events.TaskVisualReview:     {domain.RoleSteward, cartridge.ToolBrowse},
 }
 
 // PolicyForRole returns the tool policy a role runs under: read_only for the
-// product owner, read_exec for testers, read_write for engineers. The error
-// wraps domain.ErrUnknownValue for an unknown or empty role.
+// product owner, read_exec for testers, read_write for engineers, browse for
+// the UX steward. The error wraps domain.ErrUnknownValue for an unknown or
+// empty role.
 func PolicyForRole(r domain.Role) (cartridge.ToolPolicy, error) {
 	p, ok := rolePolicies[r]
 	if !ok {
@@ -305,7 +315,8 @@ func lookupEnforcement(name string) (EnforcementFunc, bool) {
 // P5-11), an enforcement registered under the cartridge's name
 // (see [RegisterEnforcement]), and finally the fallback for an adapter with
 // no tool controls: [EnforceNone] for read_write, which restricts nothing,
-// and [EnforceCopyWorktree] for read_only and read_exec. Call
+// [EnforceCopyWorktree] for read_only and read_exec, and a refusal wrapping
+// cartridge.ErrBrowseUnsupported for browse, which no copy can hold. Call
 // [Enforcement.Check] on the result before firing.
 func EnforcementFor(c cartridge.Cartridge, p cartridge.ToolPolicy) (Enforcement, error) {
 	if c == nil {
@@ -343,6 +354,12 @@ func EnforcementFor(c cartridge.Cartridge, p cartridge.ToolPolicy) (Enforcement,
 			Cartridge: name, Policy: p, Mode: EnforceNone,
 			Detail: "read_write restricts nothing, so no tool controls are needed",
 		}, nil
+	}
+	if p.AllowsBrowser() {
+		// A throwaway copy keeps edits out of the real tree; it does not
+		// give the session a browser, and it would not keep one to a single
+		// origin. There is nothing to degrade to.
+		return Enforcement{}, fmt.Errorf("agents: cartridge %q refused tool policy %s: %w", name, p, cartridge.RefuseBrowse(name))
 	}
 	return Enforcement{
 		Cartridge: name, Policy: p, Mode: EnforceCopyWorktree,

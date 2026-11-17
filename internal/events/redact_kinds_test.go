@@ -48,9 +48,10 @@ import (
 // text at all — the reflection test below proves it, so a new field on one
 // of them fails the build rather than passing silently.
 var redactNoText = map[events.Kind]string{
-	events.KindRoundStarted:  "a round's bead, number, kind, lenses and commit are sc's own bookkeeping and git's",
-	events.KindAgentFinished: "how a session ended: duration, exit code and the message type it produced",
-	events.KindPlanReviewed:  "candidate correlation keys, decision, provenance and round contain no prose",
+	events.KindRoundStarted:   "a round's bead, number, kind, lenses and commit are sc's own bookkeeping and git's",
+	events.KindAgentFinished:  "how a session ended: duration, exit code and the message type it produced",
+	events.KindPlanReviewed:   "candidate correlation keys, decision, provenance and round contain no prose",
+	events.KindUXPlanReviewed: "a round, a revision number, the steward's agent id, its outcome and three counts: the review's prose is on the epic, not in the event",
 }
 
 // redactMarker is planted in every string field the reflection walk fills.
@@ -66,6 +67,7 @@ var redactKeeps = map[string]string{
 	"merged.SHA":                      "a commit sha git printed",
 	"response_received.Report.Commit": "the sha of the commit the engineer's report names",
 	"round_started.Commit":            "a commit sha git printed",
+	"ux_audit_finished.Commit":        "the sha of the commit sc checked out for the audit, which git printed",
 
 	// The run's own resolved configuration: the user's paths and the
 	// names of the cartridge, model and documents sc was pointed at. None
@@ -86,10 +88,12 @@ var redactKeeps = map[string]string{
 	// ruling against the verdict item they answer — so rewriting one would
 	// break the graph or orphan the reply rather than hide anything: they are
 	// short identifiers, not prose, and the prose beside them is rewritten.
-	"plan_produced.Plan.Beads[].Key":        "the plan's own key, which its Deps refer to",
-	"plan_produced.Plan.Beads[].Deps[]":     "an edge of the plan graph, matched against those keys",
-	"plan_produced.Plan.Beads[].Timeout":    "a Go duration Plan.Validate has parsed, not prose",
-	"verdict_received.Verdict.Items[].ID":   "the feedback item id responses and rulings answer",
+	"plan_produced.Plan.Beads[].Key":      "the plan's own key, which its Deps refer to",
+	"plan_produced.Plan.Beads[].Deps[]":   "an edge of the plan graph, matched against those keys",
+	"plan_produced.Plan.Beads[].Timeout":  "a Go duration Plan.Validate has parsed, not prose",
+	"verdict_received.Verdict.Items[].ID": "the feedback item id responses and rulings answer",
+	"verdict_received.Verdict.Screenshots[]": "a screenshot file name the UX steward's visual verdict names, which sc " +
+		"checked is a plain file name it saved in the review's shots directory",
 	"response_received.Responses[].ItemID":  "the verdict item this response answers",
 	"arbitration_received.Rulings[].ItemID": "the verdict item this ruling settles",
 	"plan_reviewed.Candidate":               "the namespaced candidate key this decision classifies",

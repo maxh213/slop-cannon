@@ -154,6 +154,12 @@ func (a *Adapter) Run(ctx context.Context, spec cartridge.RunSpec) (cartridge.Se
 	if err := spec.Validate(); err != nil {
 		return nil, err
 	}
+	if spec.ToolPolicy.AllowsBrowser() {
+		// No copy of the worktree gives this CLI a browser or confines one;
+		// agents.EnforcementFor refuses the policy before a firing gets
+		// here, and this is the same answer for a caller that skipped it.
+		return nil, cartridge.RefuseBrowse(Name)
+	}
 	ps := spec.ProcSpec(a.Binary(), a.Args(spec)...)
 	ps.Env = a.childEnv(spec.Env)
 	ps.InheritEnv = InheritEnv(spec.EnvAllowlist())

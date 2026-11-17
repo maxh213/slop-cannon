@@ -23,8 +23,9 @@ func claudeReadDoc(t testing.TB) string {
 
 // TestDocs_MappingTableMatchesCode fails when docs/cartridges.md drifts from
 // the code: every TextRules needle, the verified CLI version, the minimum
-// version, every flag the adapter passes and every ReadOnlyShell command
-// must be mentioned in the document.
+// version, every flag the adapter passes, every ReadOnlyShell command and
+// every browser tool a browse firing is allowed or denied must be mentioned
+// in the document.
 func TestDocs_MappingTableMatchesCode(t *testing.T) {
 	t.Parallel()
 	doc := claudeReadDoc(t)
@@ -43,9 +44,23 @@ func TestDocs_MappingTableMatchesCode(t *testing.T) {
 	for _, flag := range []string{
 		flagPrint, flagOutputFormat, outputFormatStream, flagVerbose, flagModel, flagAppendSystem,
 		flagMaxTurns, flagPermissionMode, permissionModeNoAsk, flagAllowedTools, flagDisallowedTools,
+		flagMCPConfig, flagStrictMCPConfig,
 		versionFlag, authStatusSubcommand + " status --json",
 	} {
 		mentions("flag", flag)
+	}
+	// The browser of a browse firing: both tool lists, the rule spelling
+	// and the config file are documented by name.
+	for _, tool := range BrowserTools {
+		mentions("allowed browser tool", "`"+tool+"`")
+	}
+	for _, tool := range BrowserWithheldTools {
+		mentions("withheld browser tool", "`"+tool+"`")
+	}
+	mentions("browser tool rule", "`"+BrowserToolRules(BrowserTools[:1])[0]+"`")
+	mentions("browser config file", "`"+BrowserConfigFile+"`")
+	for _, tool := range WebTools {
+		mentions("web tool", tool)
 	}
 	for _, tool := range editTools {
 		mentions("edit tool", tool)

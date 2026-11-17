@@ -66,14 +66,16 @@ cartridge = "cursor"
 	sel, err := cartridge.BuildSelector(cartridge.Default, eff.Config)
 	require.NoError(t, err)
 	chosen := map[domain.Role]string{}
-	for _, role := range []domain.Role{domain.RolePO, domain.RoleEngineer, domain.RoleTester} {
+	for _, role := range domain.Roles() {
 		s, err := sel.Choose(context.Background(), role)
 		require.NoError(t, err, role)
 		assert.False(t, s.FellBack, role)
 		chosen[role] = s.Name
 	}
+	// The UX steward has no override, so it stays on the active cartridge:
+	// Claude Code, the one adapter that can be handed its browser.
 	assert.Equal(t, map[domain.Role]string{
-		domain.RolePO: "claude", domain.RoleEngineer: "cursor", domain.RoleTester: "cursor",
+		domain.RolePO: "claude", domain.RoleEngineer: "cursor", domain.RoleTester: "cursor", domain.RoleSteward: "claude",
 	}, chosen)
 
 	c, ok := sel.Cartridge("cursor")

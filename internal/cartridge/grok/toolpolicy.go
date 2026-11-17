@@ -18,6 +18,9 @@ func (a *Adapter) ToolPolicyEnforcement(p cartridge.ToolPolicy) (agents.Enforcem
 	if p == cartridge.ToolReadOnly {
 		return agents.Enforcement{}, errReadOnlyUnsupported
 	}
+	if p.AllowsBrowser() {
+		return agents.Enforcement{}, cartridge.RefuseBrowse(Name)
+	}
 	name := a.Name()
 	if name == "" {
 		name = Name

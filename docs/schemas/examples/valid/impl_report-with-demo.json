@@ -1,0 +1,20 @@
+{
+  "summary": "The twelve actions under a reply are now three visible ones (Copy, Listen, Branch from here) and two menus: Rewrite holds the tone variations and More holds the rest. One shared component renders them under every reply.",
+  "files_changed": ["web/chat.html", "web/reply-actions.js"],
+  "how_to_verify": "make test; then follow the demo.",
+  "commit": "9e1d2c4",
+  "demo": {
+    "steps": [
+      {
+        "open": "/chat.html",
+        "look_for": "One row of three actions and two menus under the assistant's reply, and no second row."
+      },
+      {
+        "open": "/chat.html",
+        "do": "Open the More menu under the reply.",
+        "look_for": "Open, Save, What's verified?, Check this and Translate, each one item."
+      }
+    ],
+    "notes": "No sign-in: the demo data is the seeded conversation."
+  }
+}

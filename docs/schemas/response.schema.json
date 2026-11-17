@@ -17,6 +17,46 @@
       "description": "One response per feedback item you were given. Answer every item, even the ones you disagree with.",
       "minItems": 1,
       "items": { "$ref": "#/$defs/response_item" }
+    },
+    "demo": {
+      "type": "object",
+      "description": "Only when your change is visible to users and this round changed how to see it, or you were asked for demo steps: the whole visual demo as it stands now, which replaces the one you gave before. Leave it out otherwise.",
+      "required": ["steps"],
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "type": "array",
+          "description": "The steps to follow in order, 1 to 12 of them; show the screen before and after any menu is opened.",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": ["open", "look_for"],
+            "additionalProperties": false,
+            "properties": {
+              "open": {
+                "type": "string",
+                "description": "The page to open, relative to the app's base URL, for example \"/settings\".",
+                "pattern": "^/([^/].*)?$"
+              },
+              "do": {
+                "type": "string",
+                "description": "What to do on that page, if anything: the control to press, the text to type.",
+                "minLength": 1
+              },
+              "look_for": {
+                "type": "string",
+                "description": "What the viewer should see when the step is done.",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "notes": {
+          "type": "string",
+          "description": "Anything else the viewer needs, such as the demo account to sign in with or the seeded data the steps use."
+        }
+      }
     }
   },
   "$defs": {

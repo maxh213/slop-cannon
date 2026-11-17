@@ -193,13 +193,19 @@ const (
 	// a tool result; refused unless the policy allows exec. A failing
 	// command is an error tool result, or a crash when Must is set.
 	StepExec StepKind = "exec"
+	// StepScreenshot saves a screenshot named Path (a plain file name) into
+	// the browser's screenshot directory, with Content as its bytes or a
+	// few bytes of PNG when Content is empty; refused unless the policy
+	// gives the session a browser. It is how a scripted UX steward leaves
+	// behind the files a real one saves through its browser.
+	StepScreenshot StepKind = "screenshot"
 	// StepSleep waits Delay and emits nothing.
 	StepSleep StepKind = "sleep"
 	// StepFail injects Failure and ends the session.
 	StepFail StepKind = "fail"
 )
 
-var stepKinds = []StepKind{StepText, StepEcho, StepToolUse, StepToolResult, StepWrite, StepDelete, StepExec, StepSleep, StepFail}
+var stepKinds = []StepKind{StepText, StepEcho, StepToolUse, StepToolResult, StepWrite, StepDelete, StepExec, StepScreenshot, StepSleep, StepFail}
 
 // StepKinds returns every step kind.
 func StepKinds() []StepKind { return append([]StepKind(nil), stepKinds...) }
@@ -257,6 +263,10 @@ func (s Step) Validate() error {
 		if err := checkRelPath(s.Path); err != nil {
 			return err
 		}
+	case StepScreenshot:
+		if s.Path == "" || s.Path != filepath.Base(s.Path) || s.Path == "." || s.Path == ".." {
+			return fmt.Errorf("mock: screenshot step path %q is not a plain file name", s.Path)
+		}
 	case StepExec:
 		if strings.TrimSpace(s.Command) == "" {
 			return errors.New("mock: exec step has no command")
@@ -290,7 +300,7 @@ func checkRelPath(p string) error {
 // Labels compares any label, where the value "*" only requires the key to
 // be present.
 type Match struct {
-	// Role is the agent role label ("po", "engineer", "tester").
+	// Role is the agent role label ("po", "engineer", "tester", "steward").
 	Role string `json:"role,omitempty"`
 	// Lens is the tester lens label ("ux", "qa", "test").
 	Lens string `json:"lens,omitempty"`
@@ -667,6 +677,12 @@ func (r *Rule) Write(path, content string) *Rule {
 // AppendFile appends a step that appends content to path under the workdir.
 func (r *Rule) AppendFile(path, content string) *Rule {
 	return r.add(Step{Kind: StepWrite, Path: path, Content: content, Append: true})
+}
+
+// Screenshot saves a screenshot named name (a plain file name) into the
+// browser's screenshot directory (needs the browse policy).
+func (r *Rule) Screenshot(name string) *Rule {
+	return r.add(Step{Kind: StepScreenshot, Path: name})
 }
 
 // Delete appends a step that removes path under the workdir.

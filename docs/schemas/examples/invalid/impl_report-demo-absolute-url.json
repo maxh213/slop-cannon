@@ -1,0 +1,8 @@
+{
+  "summary": "Grouped the reply actions into menus.",
+  "demo": {
+    "steps": [
+      { "open": "http://localhost:4000/chat", "look_for": "One row of actions under the reply." }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "commit": "3f2c9a1",
+  "summary": "Walked the settings journey at both viewports. Nothing is overloaded.",
+  "screens": [
+    {
+      "id": "settings",
+      "title": "Settings",
+      "flow": "Change a setting",
+      "url": "/clear.html",
+      "purpose": "Change one setting and save it.",
+      "visible_actions": 1,
+      "assessment": "clear",
+      "screenshots": [
+        "05-settings-1280x800.png",
+        "06-settings-390x844.png"
+      ]
+    }
+  ],
+  "findings": [],
+  "beads": [],
+  "rules": [
+    {
+      "surface": "Settings",
+      "rule": "One primary action. A new setting is a field in the form, not a button."
+    }
+  ]
+}

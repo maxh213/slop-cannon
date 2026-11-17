@@ -184,6 +184,8 @@ repository.
 | `sc status [BEAD-ID]` | the state of a run, or one bead's timeline, reconciled with `bd` |
 | `sc logs [AGENT-ID\|BEAD-ID]` | tail the run's log, an agent's log, or every agent that touched a bead |
 | `sc doctor` | check git, bd, dolt, gh, the cartridges, the repo and its `.gitignore` |
+| `sc audit [PATH]` | one UX audit of the running app by the UX steward, reported and never filed |
+| `sc demo [BEAD-ID]` | serve the app (the default branch, or a bead's worktree) for a person to look at |
 | `sc cartridge` | add, remove, list or switch the LLM CLI subscriptions |
 | `sc ammo N` | how many agents may run at once (minimum 3, default 10) |
 | `sc safety on\|off` | pull requests, or straight to the default branch |
@@ -433,6 +435,22 @@ and from git. The whole picture — package by package, one bead's life step by
 step, the state machine and the resume model — is
 [docs/architecture.md](docs/architecture.md); how a run uses `bd` is
 [docs/beads-conventions.md](docs/beads-conventions.md).
+
+### The UX steward
+
+Each bead adds its control where its feature is used, and nothing else in
+the loop looks at a whole screen, so screens fill up. With a `[steward]`
+table enabled, a fourth role, the **UX steward**, uses the running app in a
+browser (Claude Code only, on a vision-capable model). In autopilot it
+audits the app on its own cadence and files a few beads that reduce
+overload, and it reviews every product-owner plan before its beads exist,
+with a binding veto. In every mode it reviews each user-facing change by
+following a demo the engineer writes, and the bead is not approved without
+it. It keeps a short list of placement rules the other roles are given. It
+never removes a capability: depth stays, presentation changes. `sc` starts
+and stops the app itself with `steward.serve_command`; `sc demo` serves it
+for you and `sc audit` runs one audit without filing anything. Off by
+default and inert when off. See [docs/ux-steward.md](docs/ux-steward.md).
 
 ### Ammo, in practice
 
@@ -701,6 +719,7 @@ deliberately not registered in the shipped binary.
 | [docs/cli.md](docs/cli.md) | every command and flag, generated from the command tree |
 | [docs/config.md](docs/config.md) | both TOML files, every key with its default, secrets hygiene |
 | [docs/tui.md](docs/tui.md) | the five views, the keys, the run controls, and what `--headless` does instead |
+| [docs/ux-steward.md](docs/ux-steward.md) | the UX steward: audits, plan reviews, visual reviews, placement rules, and what a repository must provide |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | every error, warning and `sc doctor` row `sc` can print, keyed by the words you saw — start here when a run refuses or stops |
 | [docs/performance.md](docs/performance.md) | the three speed budgets (graph layout, scheduler tick, event bus), where the benchmarks are and what they currently measure |
 | [docs/architecture.md](docs/architecture.md) | what each package owns, one bead's life, the state machine, the resume model |

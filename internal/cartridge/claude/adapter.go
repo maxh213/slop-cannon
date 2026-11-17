@@ -167,10 +167,17 @@ func describeAuth(as authStatus) string {
 // Run implements cartridge.Cartridge. The prompt is written to stdin; the
 // rest of the spec becomes arguments (see Args) and a clean environment
 // (see InheritEnv). Events flow as the CLI prints them; the outcome is
-// classified when the process exits (see Classify).
+// classified when the process exits (see Classify). A browse firing first
+// gets its MCP config file written (see BrowserConfig); if that fails
+// nothing is started, because the session would have no browser.
 func (a *Adapter) Run(ctx context.Context, spec cartridge.RunSpec) (cartridge.Session, error) {
 	if err := spec.Validate(); err != nil {
 		return nil, err
+	}
+	if spec.ToolPolicy.AllowsBrowser() {
+		if _, err := writeBrowserConfig(*spec.Browser); err != nil {
+			return nil, cartridge.NewError(cartridge.KindCrash, a.name, "could not write the browser MCP config", err)
+		}
 	}
 	ps := spec.ProcSpec(a.Binary(), a.Args(spec)...)
 	ps.Env = a.childEnv(spec.Env)

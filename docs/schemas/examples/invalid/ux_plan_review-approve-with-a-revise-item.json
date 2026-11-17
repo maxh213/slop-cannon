@@ -1,0 +1,12 @@
+{
+  "outcome": "approve",
+  "items": [
+    {
+      "bead": "reply-translate",
+      "action": "revise",
+      "issue": "overloads_surface",
+      "detail": "A fifteenth link under every chat reply.",
+      "instruction": "Put Translate in the More menu under the reply."
+    }
+  ]
+}

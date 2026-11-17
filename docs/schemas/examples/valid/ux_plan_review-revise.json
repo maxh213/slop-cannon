@@ -1,0 +1,20 @@
+{
+  "type": "ux_plan_review",
+  "outcome": "revise",
+  "items": [
+    {
+      "bead": "reply-translate",
+      "action": "revise",
+      "issue": "overloads_surface",
+      "detail": "The last audit found 14 visible actions under every chat reply (overloaded, choice_overload); this adds a fifteenth link to that row.",
+      "instruction": "Put Translate in the More menu under the reply, beside Listen, and say so in the Placement line."
+    },
+    {
+      "bead": "settings-theme",
+      "action": "note",
+      "issue": "no_placement",
+      "detail": "The description says the theme can be changed but not where.",
+      "instruction": "Add the theme choice as a field of the existing Appearance group on the settings page."
+    }
+  ]
+}

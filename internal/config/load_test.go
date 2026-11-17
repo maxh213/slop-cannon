@@ -76,6 +76,26 @@ max_cost_usd = 2.5
 max_plan_rejections = 3
 max_plan_failures = 7
 
+[steward]
+enabled = false
+serve_command = "make serve"
+ready_path = "/healthz"
+serve_timeout = "3m"
+flows = ["global-flows.md"]
+principles = ["/abs/principles.md"]
+ui_paths = ["web/**"]
+viewports = ["1440x900"]
+audit_every = 5
+audit_min_interval = "1h"
+max_beads_per_audit = 2
+audit_timeout = "30m"
+plan_review = false
+max_plan_revisions = 2
+visual_review = false
+visual_timeout = "10m"
+max_servers = 1
+browser_command = ["playwright-mcp"]
+
 [cartridges.claude]
 model = "fable"
 command = "/opt/claude"
@@ -124,6 +144,26 @@ max_tokens = 2000
 max_cost_usd = 9
 max_plan_rejections = 4
 max_plan_failures = 9
+
+[steward]
+enabled = true
+serve_command = "mix phx.server"
+ready_path = "/"
+serve_timeout = "5m"
+flows = ["docs/flows.md"]
+principles = ["docs/ux.md"]
+ui_paths = ["lib/app_web/**", "assets/**", " "]
+viewports = ["1280x800", "390x844", "1280x800"]
+audit_every = 0
+audit_min_interval = "4h"
+max_beads_per_audit = 4
+audit_timeout = "1h"
+plan_review = true
+max_plan_revisions = 0
+visual_review = true
+visual_timeout = "25m"
+max_servers = 3
+browser_command = ["npx", "-y", "@playwright/mcp@0.0.84"]
 
 [roles.engineer]
 cartridge = "claude"
@@ -209,6 +249,14 @@ func TestLoadGlobalOnly(t *testing.T) {
 	assert.Equal(t, Limits{MaxReviewRounds: 4, MaxPushbackRounds: 1, MaxConflictRounds: 2, AgentTimeout: NewDuration(20 * time.Minute),
 		MaxAgentTimeout: NewDuration(12 * time.Hour), CheckTimeout: NewDuration(40 * time.Minute), SignalsTimeout: NewDuration(2 * time.Minute), MaxTokens: 1000, MaxCostUSD: 2.5, MaxPlanRejections: 3, MaxPlanFailures: 7}, eff.Limits)
 	assert.Equal(t, map[domain.Role]string{domain.RoleTester: "claude"}, eff.Roles)
+	assert.Equal(t, Steward{
+		Enabled: false, ServeCommand: "make serve", ReadyPath: "/healthz", ServeTimeout: NewDuration(3 * time.Minute),
+		Flows:      []string{filepath.Join(filepath.Dir(globalPath), "global-flows.md")},
+		Principles: []string{"/abs/principles.md"}, UIPaths: []string{"web/**"}, Viewports: []string{"1440x900"},
+		AuditEvery: 5, AuditMinInterval: NewDuration(time.Hour), MaxBeadsPerAudit: 2, AuditTimeout: NewDuration(30 * time.Minute),
+		PlanReview: false, MaxPlanRevisions: 2, VisualReview: false, VisualTimeout: NewDuration(10 * time.Minute),
+		MaxServers: 1, BrowserCommand: []string{"playwright-mcp"},
+	}, eff.Steward)
 
 	for _, key := range scalarKeys {
 		assert.Equal(t, SourceGlobal, eff.Sources[key], key)
@@ -253,6 +301,22 @@ func TestLoadRepoOverridesGlobalForEveryKey(t *testing.T) {
 	// exclude patterns are globs, so they union across layers as written,
 	// deduplicated rather than resolved against the config file's directory.
 	assert.Equal(t, []string{"secrets/*.key", "private/**"}, eff.Exclude)
+	// The steward's lists are replaced by the higher layer, never unioned:
+	// a repository's flows, globs, viewports and browser command are the
+	// whole answer. Paths resolve against the repo file, globs stay as
+	// written, and blanks and repeats are dropped.
+	assert.Equal(t, Steward{
+		Enabled: true, ServeCommand: "mix phx.server", ReadyPath: "/", ServeTimeout: NewDuration(5 * time.Minute),
+		Flows:      []string{filepath.Join(repoDir, "docs", "flows.md")},
+		Principles: []string{filepath.Join(repoDir, "docs", "ux.md")},
+		UIPaths:    []string{"lib/app_web/**", "assets/**"}, Viewports: []string{"1280x800", "390x844"},
+		AuditEvery: 0, AuditMinInterval: NewDuration(4 * time.Hour), MaxBeadsPerAudit: 4, AuditTimeout: NewDuration(time.Hour),
+		PlanReview: true, MaxPlanRevisions: 0, VisualReview: true, VisualTimeout: NewDuration(25 * time.Minute),
+		MaxServers: 3, BrowserCommand: []string{"npx", "-y", "@playwright/mcp@0.0.84"},
+	}, eff.Steward)
+	for _, key := range stewardKeys {
+		assert.Equal(t, SourceRepo, eff.Sources[key], key)
+	}
 	// Cartridges stay global.
 	assert.Equal(t, "claude", eff.ActiveCartridge)
 	assert.Equal(t, "fable", eff.Cartridges["claude"].Model)
@@ -450,6 +514,7 @@ func TestLoadMalformedDurationReportsPosition(t *testing.T) {
 	keys := []string{
 		KeyIdleReplanInterval, KeyGatePollInterval, KeyPRPollInterval, KeyGraphPollInterval, KeyAgentTimeout, KeyMaxAgentTimeout, KeyCheckTimeout, KeyAutoMergeSpacing,
 		KeySignalsInterval, KeySignalsTimeout,
+		KeyStewardServeTimeout, KeyStewardAuditMinInterval, KeyStewardAuditTimeout, KeyStewardVisualTimeout,
 	}
 	assert.ElementsMatch(t, keys, durationKeysOfFile(reflect.TypeOf(File{}), ""), "every duration key needs a case here")
 
@@ -731,7 +796,7 @@ func TestEntries(t *testing.T) {
 	assert.Equal(t, Entry{Key: "roles.po.cartridge", Value: "", Source: SourceDefault}, byKey["roles.po.cartridge"])
 	assert.Equal(t, "[/abs/rules.md]", byKey[KeyRules].Value)
 	assert.Equal(t, KeyActiveCartridge, order[0])
-	assert.Equal(t, "roles.tester.model", order[len(order)-1])
+	assert.Equal(t, "roles.steward.model", order[len(order)-1])
 	assert.Equal(t, Entry{Key: "roles.po.model", Value: "claude-opus-5-5", Source: SourceGlobal}, byKey["roles.po.model"])
 	assert.Equal(t, Entry{Key: "roles.tester.model", Value: "", Source: SourceDefault}, byKey["roles.tester.model"])
 	assert.Equal(t, Entry{Key: KeyResearch, Value: "false", Source: SourceGlobal}, byKey[KeyResearch])

@@ -183,6 +183,9 @@ type FeedbackWork struct {
 	// round, P6-06): the loop plans the firing and records the report, but
 	// the delivery decides what happens to the bead afterwards.
 	Delivery bool
+	// Served is the copy of the app a visual review firing looks at, set by
+	// [VisualRouter] just before the firing; nil everywhere else.
+	Served *VisualServed
 }
 
 // FeedbackBeadContext is everything outside the loop a prompt needs: the
@@ -199,6 +202,10 @@ type FeedbackBeadContext struct {
 	// Rules and Vibes are the configured prompt documents (prompt.LoadDocs).
 	Rules []prompt.Doc
 	Vibes []prompt.Doc
+	// PlacementRules are the UX steward's placement rules in force when the
+	// context was made. Engineers implementing or answering feedback and
+	// `ux` testers are given them; empty means none.
+	PlacementRules []domain.UXRule
 	// Budget bounds the assembled prompt; the zero value means the defaults.
 	Budget prompt.Budget
 	// CheckCommand overrides the repository's check command for engineers.
@@ -309,6 +316,10 @@ type FeedbackOptions struct {
 	// not an opt-in — so a loop built without one is safe by default and
 	// only the user's `exclude` key is missing.
 	Filter *agents.SecretFilter
+	// Visual turns on the UX steward's visual review of user-facing beads
+	// (`steward.enabled` and `steward.visual_review`). Nil leaves the loop
+	// exactly as it was: no bead is user-facing, no prompt changes (S8).
+	Visual *VisualReview
 	// ConflictResolved is called when the engineer of a delivery conflict
 	// round has finished (P6-06 raises those demands; the loop plans the
 	// firing because building an engineer request is the role layer's job).
@@ -706,6 +717,17 @@ type fbThread struct {
 	storedAcceptance string
 	notes            []string
 	engineer         domain.AgentID
+	// visual is set once the bead's change set has touched
+	// `steward.ui_paths` ([Feedback.noteUserFacing]): the visual lens then
+	// reviews it as well as the testers, for the rest of its thread.
+	// uiChecked says the change set has been matched at least once in this
+	// process, and uiFiles are the matching files of the last match.
+	visual    bool
+	uiChecked bool
+	uiFiles   []string
+	// demo is the demo in force: the latest non-empty one in the thread,
+	// from an implementation report or from the engineer's answers.
+	demo *domain.Demo
 	// restoring means the thread is being rebuilt from the bead's comments
 	// ([Feedback.Restore]): the replay publishes nothing, and the one
 	// transition it concludes is written only when bd is not already there.
@@ -835,6 +857,12 @@ type FeedbackThread struct {
 	// Verdicts are the current round's verdicts, in lens order, for the
 	// same pull request body (P8-30).
 	Verdicts []domain.Verdict
+	// UserFacing is set when the bead's change set touches
+	// `steward.ui_paths`, so the UX steward's visual lens reviews it too.
+	UserFacing bool
+	// Demo is the visual demo in force for a user-facing bead, nil when it
+	// has none (or is not user-facing).
+	Demo *domain.Demo
 }
 
 // Track adopts beads into the loop, or refreshes the ones it already holds.
@@ -964,12 +992,15 @@ func (f *Feedback) snapshot(t *fbThread) FeedbackThread {
 		Escalation: t.lastEscalation,
 		FullReview: t.fullReview,
 	}
-	for _, l := range f.lenses {
+	for _, l := range f.lensesFor(t) {
 		if t.approved[l] {
 			out.Approved = append(out.Approved, l)
 		}
 	}
 	out.Report, out.Verdicts = f.evidence(t)
+	if t.visual && f.visualOn() {
+		out.UserFacing, out.Demo = true, t.demo
+	}
 	for _, i := range t.items {
 		out.Items = append(out.Items, FeedbackTrackedItem{
 			Item:     i.con.Item,
@@ -1011,7 +1042,7 @@ func (f *Feedback) evidence(t *fbThread) (*domain.ImplReport, []domain.Verdict) 
 		latest[l] = v
 	}
 	var verdicts []domain.Verdict
-	for _, l := range f.lenses {
+	for _, l := range f.lensesFor(t) {
 		if v, ok := latest[l]; ok {
 			verdicts = append(verdicts, v)
 		}
@@ -1069,6 +1100,12 @@ func (f *Feedback) demandsFor(t *fbThread, order int) []Demand {
 		for _, l := range t.evaluating {
 			d := base
 			d.Kind, d.Lens, d.Task = DemandReview, l, events.TaskEvaluatePushback
+			if l == domain.LensVisual {
+				// The steward judges the pushback on its own items with the
+				// app served again; the demand's task names the firing
+				// "-pushback" the way a tester's is (reviewTaskSuffix).
+				d.Kind = DemandVisual
+			}
 			d.Payload = FeedbackWork{
 				Bead: t.id, Round: t.round, Phase: t.phase,
 				Tester: agents.TesterModeEvaluatePushback, Lens: l,
@@ -1102,6 +1139,9 @@ func (f *Feedback) demandsFor(t *fbThread, order int) []Demand {
 		for _, l := range t.reviewers {
 			d := base
 			d.Kind, d.Lens, d.Task = DemandReview, l, events.TaskReview
+			if l == domain.LensVisual {
+				d.Kind, d.Task = DemandVisual, events.TaskVisualReview
+			}
 			mode := f.testerMode(t, l)
 			d.Payload = FeedbackWork{
 				Bead: t.id, Round: t.round, Phase: t.phase, Tester: mode, Lens: l,
@@ -1298,6 +1338,8 @@ func (f *Feedback) PlanFiring(ctx context.Context, fi Firing) (AgentFiring, erro
 		return f.planEscalation(ctx, t, w, fi, bc)
 	case w.Item != "":
 		return f.planArbitration(ctx, t, w, fi, bc)
+	case w.Tester != "" && w.Lens == domain.LensVisual:
+		return f.planVisual(ctx, t, w, fi, bc)
 	case w.Tester != "":
 		return f.planTester(ctx, t, w, fi, bc)
 	case w.Engineer != "":
@@ -1370,21 +1412,28 @@ func (f *Feedback) planConflict(ctx context.Context, p PendingConflict, fi Firin
 func (f *Feedback) planEngineer(ctx context.Context, t *fbThread, w FeedbackWork, fi Firing, bc FeedbackBeadContext) (AgentFiring, error) {
 	f.mu.Lock()
 	req := agents.EngineerRequest{
-		Mode:         w.Engineer,
-		RunID:        f.opts.Run,
-		AgentID:      fi.Agent.ID,
-		Bead:         bc.Bead,
-		Repo:         bc.Repo,
-		Brief:        bc.Brief,
-		Rules:        bc.Rules,
-		Vibes:        bc.Vibes,
-		History:      f.filter.History(t.history),
-		CheckCommand: bc.CheckCommand,
-		Model:        bc.Model,
-		MaxTurns:     bc.MaxTurns,
-		Timeout:      bc.Timeout,
-		InheritEnv:   bc.InheritEnv,
-		Budget:       bc.Budget,
+		Mode:           w.Engineer,
+		RunID:          f.opts.Run,
+		AgentID:        fi.Agent.ID,
+		Bead:           bc.Bead,
+		Repo:           bc.Repo,
+		Brief:          bc.Brief,
+		Rules:          bc.Rules,
+		Vibes:          bc.Vibes,
+		PlacementRules: bc.PlacementRules,
+		History:        f.filter.History(t.history),
+		CheckCommand:   bc.CheckCommand,
+		Model:          bc.Model,
+		MaxTurns:       bc.MaxTurns,
+		Timeout:        bc.Timeout,
+		InheritEnv:     bc.InheritEnv,
+		Budget:         bc.Budget,
+	}
+	if w.Engineer != agents.EngineerResolveConflict {
+		// Only with the steward's visual review on: the flows files and the
+		// request for a visual demo (S5). Off, the field stays empty and the
+		// prompt is what it always was.
+		req.DemoFlows = f.demoFlows(w.Bead)
 	}
 	if w.Engineer == agents.EngineerResolveConflict {
 		req.Conflict = t.conflict
@@ -1445,8 +1494,15 @@ func (f *Feedback) planEngineer(ctx context.Context, t *fbThread, w FeedbackWork
 				Check: agents.EngineerResultCheck(r), Now: f.now,
 			}, nil
 		},
-		Result: func(payload any, _ agents.Transcript) error {
-			return f.engineerReplied(context.WithoutCancel(ctx), w, fi.Agent.ID, payload)
+		Result: func(payload any, tr agents.Transcript) error {
+			// An answer to feedback may carry the visual demo as it now
+			// stands beside the responses; the decoded payload is the list
+			// alone, so the demo is read from the validated block.
+			var demo *domain.Demo
+			if w.Engineer == agents.EngineerAddressFeedback {
+				demo = agents.ResponseDemo(tr.Parsed.JSON)
+			}
+			return f.engineerReplied(context.WithoutCancel(ctx), w, fi.Agent.ID, payload, demo)
 		},
 	}
 	return af, nil
@@ -1472,28 +1528,29 @@ func (f *Feedback) planTester(ctx context.Context, t *fbThread, w FeedbackWork, 
 		items, responses = f.disputedFor(t, w.Lens)
 	}
 	req := agents.TesterRequest{
-		Mode:       w.Tester,
-		Lens:       w.Lens,
-		RunID:      f.opts.Run,
-		AgentID:    fi.Agent.ID,
-		Workdir:    bc.Bead.Worktree,
-		Round:      w.Round,
-		Bead:       bc.Bead,
-		Repo:       bc.Repo,
-		Brief:      bc.Brief,
-		Rules:      bc.Rules,
-		Vibes:      bc.Vibes,
-		History:    f.filter.History(t.history),
-		Report:     t.report,
-		Diff:       f.filter.GitDiff(diff),
-		Items:      items,
-		Responses:  responses,
-		Notes:      f.filter.Texts(append(append([]string(nil), t.notes...), bc.Notes...)),
-		Budget:     bc.Budget,
-		Model:      bc.Model,
-		MaxTurns:   bc.MaxTurns,
-		Timeout:    bc.Timeout,
-		InheritEnv: bc.InheritEnv,
+		Mode:           w.Tester,
+		Lens:           w.Lens,
+		RunID:          f.opts.Run,
+		AgentID:        fi.Agent.ID,
+		Workdir:        bc.Bead.Worktree,
+		Round:          w.Round,
+		Bead:           bc.Bead,
+		Repo:           bc.Repo,
+		Brief:          bc.Brief,
+		Rules:          bc.Rules,
+		Vibes:          bc.Vibes,
+		PlacementRules: bc.PlacementRules,
+		History:        f.filter.History(t.history),
+		Report:         t.report,
+		Diff:           f.filter.GitDiff(diff),
+		Items:          items,
+		Responses:      responses,
+		Notes:          f.filter.Texts(append(append([]string(nil), t.notes...), bc.Notes...)),
+		Budget:         bc.Budget,
+		Model:          bc.Model,
+		MaxTurns:       bc.MaxTurns,
+		Timeout:        bc.Timeout,
+		InheritEnv:     bc.InheritEnv,
 	}
 	f.mu.Unlock()
 
@@ -1663,11 +1720,16 @@ func fbFind(t *fbThread, id string) *fbItem {
 // engineerReplied folds an engineer's reply into the thread: an impl report
 // (implement, resolve conflict) submits the bead for review, a set of
 // responses answers the round's items.
-func (f *Feedback) engineerReplied(ctx context.Context, w FeedbackWork, agent domain.AgentID, payload any) error {
+func (f *Feedback) engineerReplied(ctx context.Context, w FeedbackWork, agent domain.AgentID, payload any, demo *domain.Demo) error {
 	// P9-05: mask the values before the payload is stored, so the bead
 	// comment, the pull request body and every later prompt quote the
 	// masked text rather than the credential the agent echoed.
 	payload = f.filter.Message(payload)
+	if !demo.Empty() {
+		if set, ok := f.filter.Message(domain.ResponseSet{Demo: demo}).(domain.ResponseSet); ok {
+			demo = set.Demo
+		}
+	}
 	f.mu.Lock()
 	t, ok := f.threads[w.Bead]
 	f.mu.Unlock()
@@ -1681,7 +1743,7 @@ func (f *Feedback) engineerReplied(ctx context.Context, w FeedbackWork, agent do
 		}
 		return f.submitted(ctx, t, agent, v)
 	case []domain.Response:
-		return f.answered(ctx, t, agent, v)
+		return f.answered(ctx, t, agent, v, demo)
 	default:
 		return fmt.Errorf("orchestrator: engineer %s produced %T, not an impl_report or responses", agent, payload)
 	}
@@ -1695,6 +1757,9 @@ func (f *Feedback) conflictResolved(ctx context.Context, t *fbThread, agent doma
 	f.mu.Lock()
 	rep := report
 	t.report = &rep
+	if !rep.Demo.Empty() {
+		t.demo = rep.Demo
+	}
 	round := t.round
 	f.mu.Unlock()
 
@@ -1712,6 +1777,9 @@ func (f *Feedback) conflictResolved(ctx context.Context, t *fbThread, agent doma
 func (f *Feedback) submitted(ctx context.Context, t *fbThread, agent domain.AgentID, report domain.ImplReport) error {
 	f.mu.Lock()
 	t.report = &report
+	if !report.Demo.Empty() {
+		t.demo = report.Demo
+	}
 	if t.round < 1 {
 		t.round = 1
 	}
@@ -1782,9 +1850,12 @@ func (f *Feedback) applyResponses(t *fbThread, responses []domain.Response) []st
 // D-08 makes the product owner's ruling binding, so an answer that argues
 // with one is refused rather than applied ([Feedback.refuses]): the item
 // keeps its ruling and stays owed.
-func (f *Feedback) answered(ctx context.Context, t *fbThread, agent domain.AgentID, responses []domain.Response) error {
+func (f *Feedback) answered(ctx context.Context, t *fbThread, agent domain.AgentID, responses []domain.Response, demo *domain.Demo) error {
 	f.mu.Lock()
 	refused := f.applyResponses(t, responses)
+	if !demo.Empty() {
+		t.demo = demo
+	}
 	round := t.round
 	f.mu.Unlock()
 
@@ -1792,7 +1863,13 @@ func (f *Feedback) answered(ctx context.Context, t *fbThread, agent domain.Agent
 		f.warn(t.id, fmt.Sprintf("the engineer argued with the product owner's binding ruling on item %q, "+
 			"so the answer was not applied and the item is still owed", id), nil)
 	}
-	f.post(ctx, t.id, agent, responses)
+	var stored any = responses
+	if !demo.Empty() {
+		// The demo goes on the bead with the answers, so a resumed run, the
+		// pull request and `sc demo` all find the one in force.
+		stored = domain.ResponseSet{Responses: responses, Demo: demo}
+	}
+	f.post(ctx, t.id, agent, stored)
 	f.publish(events.ResponseReceived{
 		Meta: f.meta(), Bead: t.id, Round: round, Agent: agent, Responses: responses,
 	})
@@ -1835,6 +1912,11 @@ func (f *Feedback) testerReplied(ctx context.Context, w FeedbackWork, agent doma
 func (f *Feedback) applyVerdict(t *fbThread, lens domain.Lens, mode agents.TesterMode, v domain.Verdict) {
 	if lens == "" {
 		lens = v.Lens
+	}
+	if lens == domain.LensVisual {
+		// Only a user-facing bead has a visual verdict, so one replayed
+		// from the bead's comments says what this thread is.
+		t.visual = true
 	}
 	t.verdicts[lens] = v
 	// D-09 credit is for a firing that was shown the code, and an
@@ -2181,6 +2263,10 @@ func (f *Feedback) narrowScope(ctx context.Context, t *fbThread, criteria string
 // plan works out what the thread wants next and moves the bead's state with
 // it. It is the whole of the D-08/D-09 policy.
 func (f *Feedback) plan(ctx context.Context, t *fbThread) error {
+	// A thread no submission of this process has described (a resumed one,
+	// or one adopted in review) is matched against steward.ui_paths before
+	// anything is decided on it: the visual lens is part of the gate.
+	f.ensureUserFacing(ctx, t)
 	f.mu.Lock()
 	if t.phase == FeedbackSettled {
 		f.mu.Unlock()
@@ -2229,9 +2315,27 @@ func (f *Feedback) plan(ctx context.Context, t *fbThread) error {
 	}
 	switch {
 	case len(evaluate) > 0:
-		t.phase, t.evaluating = FeedbackEvaluating, fbSortLenses(evaluate)
+		// The steward cannot judge a pushback on its own items without a
+		// demo to follow: sc holds them for it, and the testers still judge
+		// theirs (S5).
+		var auto *domain.Verdict
+		if fbHas(evaluate, domain.LensVisual) && t.demo.Empty() {
+			if v := f.noDemoVerdict(t, agents.TesterModeEvaluatePushback); len(v.Items) > 0 {
+				f.applyVerdict(t, domain.LensVisual, agents.TesterModeEvaluatePushback, v)
+				evaluate, auto = fbWithout(evaluate, domain.LensVisual), &v
+			}
+		}
+		if len(evaluate) > 0 {
+			t.phase, t.evaluating = FeedbackEvaluating, fbSortLenses(evaluate)
+			restoring := t.restoring
+			f.mu.Unlock()
+			f.recordVisual(ctx, t, auto, restoring)
+			return nil
+		}
+		restoring := t.restoring
 		f.mu.Unlock()
-		return nil
+		f.recordVisual(ctx, t, auto, restoring)
+		return f.plan(ctx, t)
 	case arbitrate:
 		t.phase = FeedbackArbitrating
 		f.mu.Unlock()
@@ -2241,10 +2345,24 @@ func (f *Feedback) plan(ctx context.Context, t *fbThread) error {
 		return f.nextRound(ctx, t)
 	}
 	reviewers := f.reviewersFor(t)
+	// A user-facing bead with no demo in force: sc records the visual
+	// lens's verdict itself, asking for the steps, and fires no agent (S5).
+	// The testers of the round still review it.
+	var auto *domain.Verdict
+	if fbHas(reviewers, domain.LensVisual) && t.demo.Empty() {
+		mode := f.testerMode(t, domain.LensVisual)
+		v := f.noDemoVerdict(t, mode)
+		f.applyVerdict(t, domain.LensVisual, mode, v)
+		auto = &v
+		reviewers = fbWithout(append([]domain.Lens(nil), reviewers...), domain.LensVisual)
+	}
 	if len(reviewers) > 0 {
 		t.phase = FeedbackReviewing
 		t.setReviewers(reviewers)
 		commit, kind, round, lenses := fbHead(t.diff), t.kind, t.round, append([]domain.Lens(nil), reviewers...)
+		if auto != nil {
+			lenses = append(lenses, domain.LensVisual)
+		}
 		restoring := t.restoring
 		f.mu.Unlock()
 		if !restoring {
@@ -2253,13 +2371,40 @@ func (f *Feedback) plan(ctx context.Context, t *fbThread) error {
 				RoundKind: kind, Lenses: lenses, Commit: commit,
 			})
 		}
+		f.recordVisual(ctx, t, auto, restoring)
 		return nil
 	}
-	// Everybody is satisfied and nothing is left unsettled.
+	if auto != nil {
+		// Nobody else owes the round anything: the engineer has the
+		// visual lens's item to answer.
+		restoring := t.restoring
+		f.mu.Unlock()
+		f.recordVisual(ctx, t, auto, restoring)
+		return f.plan(ctx, t)
+	}
+	// Everybody is satisfied and nothing is left unsettled. On a
+	// user-facing bead that includes the visual lens: reviewersFor goes on
+	// naming it until its latest verdict is an approval of the code as it
+	// stands, so a bead is never approved past it.
 	f.closeRound(t)
 	t.phase = FeedbackSettled
 	f.mu.Unlock()
 	return f.move(ctx, t, BeadEventApproved, "", "every tester approved")
+}
+
+// recordVisual writes a verdict sc itself made on the visual lens to the
+// bead and announces it; nil records nothing. A thread being replayed
+// writes the comment the killed run owed but publishes nothing.
+func (f *Feedback) recordVisual(ctx context.Context, t *fbThread, v *domain.Verdict, restoring bool) {
+	if v == nil {
+		return
+	}
+	f.post(ctx, t.id, "", *v)
+	if !restoring {
+		f.publish(events.VerdictReceived{Meta: f.meta(), Bead: t.id, Round: v.Round, Verdict: *v})
+	}
+	f.log.Info("the UX steward's visual lens has no demo to follow, so sc asked for one",
+		slog.String("bead", t.id.String()), slog.Int("round", v.Round), slog.Int("items", len(v.Items)))
 }
 
 // reviewersFor applies D-09: a tester reviews again when it still carries an
@@ -2269,7 +2414,7 @@ func (f *Feedback) plan(ctx context.Context, t *fbThread) error {
 func (f *Feedback) reviewersFor(t *fbThread) []domain.Lens {
 	head := fbHead(t.diff)
 	var out []domain.Lens
-	for _, l := range f.lenses {
+	for _, l := range f.lensesFor(t) {
 		// "The code moved" is a change of commit wherever there is one to
 		// compare: a lens that has already reviewed this very commit has
 		// nothing new to look at whatever the round number now is, and a
@@ -2341,7 +2486,7 @@ func (f *Feedback) closeRound(t *fbThread) {
 		return
 	}
 	r := prompt.Round{Number: t.round, Report: t.report, Responses: t.responses, Arbitrations: t.rulings}
-	for _, l := range f.lenses {
+	for _, l := range f.lensesFor(t) {
 		if v, ok := t.verdicts[l]; ok {
 			r.Verdicts = append(r.Verdicts, v)
 		}
@@ -2400,6 +2545,9 @@ func (f *Feedback) refreshDiff(ctx context.Context, t *fbThread) {
 	prev, cur := t.measure, fbMeasured(bc)
 	t.prevMeasure, t.measure = prev, cur
 	t.fullReview = false
+	// S5: the round just submitted is user-facing when its change set
+	// against the default branch touches steward.ui_paths.
+	f.noteUserFacing(t, cur)
 	f.mu.Unlock()
 	if cur == nil || prev == nil || f.opts.Ratio == nil {
 		return
@@ -2645,6 +2793,9 @@ func (f *Feedback) Restore(ctx context.Context, bead domain.Bead, msgs []beads.M
 			}
 			rep := payload
 			t.report = &rep
+			if !rep.Demo.Empty() {
+				t.demo = rep.Demo
+			}
 			if t.round < 1 {
 				t.round = 1
 			}
@@ -2671,6 +2822,9 @@ func (f *Feedback) Restore(ctx context.Context, bead domain.Bead, msgs []beads.M
 				t.round = 1
 			}
 			f.applyResponses(t, payload)
+			if d := m.Demo(); d != nil {
+				t.demo = d
+			}
 		case domain.Arbitration:
 			if i := fbFind(t, payload.ItemID); i != nil {
 				ruling := payload
@@ -2785,6 +2939,16 @@ func (f *Feedback) warn(bead domain.BeadID, message string, err error) {
 
 // meta stamps an event with the run and the loop's clock.
 func (f *Feedback) meta() events.Meta { return events.MetaAt(f.opts.Run, f.now()) }
+
+// fbHas reports whether ls holds l.
+func fbHas(ls []domain.Lens, l domain.Lens) bool {
+	for _, c := range ls {
+		if c == l {
+			return true
+		}
+	}
+	return false
+}
 
 // fbWith adds a lens once.
 func fbWith(ls []domain.Lens, l domain.Lens) []domain.Lens {

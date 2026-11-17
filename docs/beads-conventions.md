@@ -110,6 +110,7 @@ Every write names who did it through `BEADS_ACTOR`:
 | `sc` | plumbing: init, status registration, metadata, labels, closes |
 | `sc:<orchestrator-id>` | the orchestrator's own writes during a run |
 | `sc:<agent-id>` | a message an agent produced (`beads.ActorFor`), for example `sc:eng-sc-68s-r2` or `sc:tester-qa-sc-68s-r2` |
+| `sc:feedback` | a message the feedback loop wrote itself with no agent behind it, for example the UX steward's `visual` verdict sc records when a user-facing bead has no demo or its app would not start (D-43) |
 
 Agents never write to beads themselves (their `bd` is read-only, P3-09);
 the orchestrator records their output under their actor, so `created_by`
@@ -124,6 +125,7 @@ Labels are only for cheap filtering (`bd list -l …`); they carry no state.
 | `sc:run:<run-id>` | every bead a run created, epic included (`beads.RunLabel`). `bd list -l sc:run:<id> --all` lists a whole run |
 | `sc:role:<role>` | the role that last worked the bead: `po`, `engineer`, `tester` (`beads.RoleLabel`) |
 | `sc:external-pr` | a review bead for a pull request the cannon did not open (D-11) |
+| `sc:role:steward` | a bead the UX steward filed from an audit (D-43). These count toward the steward's own limit on unclosed beads and not toward the signals backlog bound |
 
 ### Metadata
 
@@ -145,6 +147,7 @@ numbers and strings.
 | `sc_pr_number` | number | pull request number |
 | `sc_pr_head` | string | the bead branch's tip delivered to the pull request, the commit the testers approved; auto-merge merges only it or the clean merges of the default branch GitHub made on top of it because the run asked for them, which `state.json` records (D-31) |
 | `sc_merge_sha` | string | commit that landed on the default branch |
+| `sc_audit` | string | the number of the UX audit that filed the bead, in its run (D-43) |
 
 Read with `bd show <id> --json` (`.metadata`) or filter with
 `bd list --metadata-field sc_run=<id>`.
@@ -319,6 +322,19 @@ The six types (D-25) and their payloads (`internal/domain`):
 | `response` | `{"responses": [Response…]}` (`item_id`, `action`, `rationale`) | engineer |
 | `arbitration` | `Arbitration` (`item_id`, `ruling`, `instruction`, `rationale`) | PO |
 | `escalation` | `Escalation` (`outcome`, `notes`, `new_acceptance`, `summary`) | PO |
+
+The UX steward ([ux-steward.md](ux-steward.md), D-43) adds two types, both
+posted on the run epic, and fields to three of the six:
+
+| `type` | Payload | Written by |
+|---|---|---|
+| `ux_audit` | `UXAudit` (`commit`, `summary`, `screens[]`, `findings[]`, `beads[]` with `preserves[]`, `rules[]`) | the steward (`sc:steward-audit-<n>`), once sc has checked and filed it |
+| `ux_plan_review` | `UXPlanReview` (`outcome`, `items[]` of `bead`, `action`, `issue`, `detail`, `instruction`) | the steward (`sc:steward-plan-<round>…`), after the round applied or ended empty |
+
+A `verdict` with `lens: "visual"` carries `screenshots` (file names in the
+review's shots directory); an `impl_report` or a `response` may carry a
+`demo` (`steps[]` of `open`, `do`, `look_for`, and `notes`), and the latest
+non-empty one in a bead's thread is the demo in force.
 
 The reader (`beads.ParseMessage`, `Client.Messages`) takes the first
 fenced block whose object has a `type`, tolerates prose before, between

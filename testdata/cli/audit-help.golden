@@ -1,0 +1,41 @@
+Run one audit by the UX steward and report what it found, without acting on
+any of it.
+
+sc makes a throwaway copy of the default branch (the remote's tip, after a
+fetch, when the repository has a remote), starts the app from it with
+steward.serve_command, and fires the steward at the running app with a
+browser. The steward walks the journeys in the steward.flows files at every
+steward.viewports size, and sc checks its report the way a run does: every
+screenshot it names must exist, every viewport must have one, and its beads
+must pass the checks a product owner's plan gets. The app is stopped and
+the copy removed afterwards, whatever happened.
+
+Nothing is filed: the beads the steward proposes are printed, not created.
+The report and the screenshots are kept under the repository's state
+directory, in audits/<timestamp>/ (audit.json, audit.md and shots/).
+
+PATH may be the repository root or any directory inside it; without it the
+--repo directory (the current one by default) is used. The steward does not
+have to be enabled: steward.serve_command and at least one steward.flows
+file are enough. The steward's cartridge is the [roles.steward] one, else
+the active one, and it must be one sc can hand a browser to.
+
+The exit status is 0 when an audit was produced and 1 otherwise.
+
+Usage:
+  sc audit [PATH] [flags]
+
+Examples:
+  sc audit
+  sc audit ./my-project
+  sc audit --json
+
+Flags:
+  -h, --help   help for audit
+
+Global Flags:
+      --global      read and write the global config only, not the repo config
+      --json        print machine-readable JSON instead of text
+      --no-color    disable colour output (also honours NO_COLOR)
+      --repo PATH   target repository PATH (default ".")
+  -v, --verbose     enable debug logging

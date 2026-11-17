@@ -1,0 +1,13 @@
+{
+  "type": "ux_plan_review",
+  "outcome": "approve",
+  "items": [
+    {
+      "bead": "export-csv",
+      "action": "note",
+      "issue": "breaks_placement_rule",
+      "detail": "The object page header already has eight buttons; the placement rule for it puts copy and download in one Export menu.",
+      "instruction": "Add \"Download CSV\" as an entry of the Export menu in the object page toolbar, not as a ninth button."
+    }
+  ]
+}

@@ -121,7 +121,8 @@ so a bead the view calls ready is a bead `bd ready` would hand out.
 
 Each box carries the bead's state glyph and colour, its id, the review round
 it is on (`r1`), the role glyph of the agent working on it (`■` engineer, `▲`
-tester, `◆` product owner — blank when nothing has been fired at it) and its
+tester, `◆` product owner, `●` UX steward — blank when nothing has been
+fired at it) and its
 title, truncated to the box. The boxes share out the pane's width: when the
 whole graph fits across the pane, every box widens from 22 columns up to 44,
 so a wide terminal shows whole titles, and a graph too big for the pane keeps
@@ -189,7 +190,8 @@ LIVE · AMMO 2/6 · ENTER TRANSCRIPT ──────────────�
 ```
 
 A card carries the role glyph and role (`■` engineer, `▲` tester, `◆`
-product owner — the same glyphs the Graph view uses), the tester's lens, the
+product owner, `●` UX steward — the same glyphs the Graph view uses), the
+tester's lens, the
 bead it is working on and that bead's title (on a tight line the cartridge
 gives way to it), its cartridge and model, what it was fired to do with
 its round and attempt, how long it has been running, a spinner, and its last
@@ -315,6 +317,14 @@ an unset `TERM` does too.
 `sc run --headless` prints one line per event instead of drawing anything,
 and `--headless --json` prints the raw event stream as JSONL. Both are
 what CI should use; see `docs/cli.md`.
+
+With the UX steward on ([ux-steward.md](ux-steward.md)) the stream has two
+more kinds of line: `◉` for a finished audit (`UX audit 3 filed 2 beads (4
+screens, 5 findings)`) and `◈` for a review of a plan (`UX plan review 2
+(revision 1) vetoed 1 bead (1 revise item, 0 notes)`); the glyph table is in
+[prompts.md](prompts.md#the-glyph-table). A `sc watch` or `sc dash` binary
+built before the steward existed cannot decode the `steward` role and must
+be rebuilt.
 
 ## Watching a live run
 

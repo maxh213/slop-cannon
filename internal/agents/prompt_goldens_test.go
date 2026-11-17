@@ -48,6 +48,23 @@ var pgGoldens = map[string]map[string]string{
 		"po-arbitrate.golden.md": "agents.TestArbitrationPromptGolden",
 		"po-escalate.golden.md":  "agents.TestEscalationPromptGolden",
 	},
+	"testdata/steward": {
+		"po-plan-autopilot-placement.golden.md":             "agents.TestStewardPlacementRulesPromptGoldens",
+		"tester-ux-review-placement.golden.md":              "agents.TestStewardPlacementRulesPromptGoldens",
+		"tester-ux-re_review-placement.golden.md":           "agents.TestStewardPlacementRulesPromptGoldens",
+		"tester-ux-evaluate_pushback-placement.golden.md":   "agents.TestStewardPlacementRulesPromptGoldens",
+		"steward-audit-placement.golden.md":                 "agents.TestStewardPlacementRulesPromptGoldens",
+		"engineer-implement-placement.golden.md":            "agents.TestStewardPlacementRulesEngineerGoldens",
+		"engineer-address-feedback-placement.golden.md":     "agents.TestStewardPlacementRulesEngineerGoldens",
+		"po-plan-autopilot-ux-review.golden.md":             "agents.TestStewardPlanReviewPromptGoldens",
+		"po-plan-autopilot-revision.golden.md":              "agents.TestStewardPlanReviewPromptGoldens",
+		"steward-ux_plan_review.golden.md":                  "agents.TestStewardPlanReviewPromptGoldens",
+		"steward-visual_review-review.golden.md":            "agents.TestStewardVisualPromptGoldens",
+		"steward-visual_review-re_review.golden.md":         "agents.TestStewardVisualPromptGoldens",
+		"steward-visual_review-evaluate_pushback.golden.md": "agents.TestStewardVisualPromptGoldens",
+		"engineer-implement-demo.golden.md":                 "agents.TestStewardVisualEngineerGoldens",
+		"engineer-address-feedback-demo.golden.md":          "agents.TestStewardVisualEngineerGoldens",
+	},
 }
 
 // TestPromptGoldenFilesAreAccountedFor is the orphan check for the prompt

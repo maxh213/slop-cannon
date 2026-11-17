@@ -98,6 +98,11 @@ func TestDriverPolicyMatrix(t *testing.T) {
 			want := p.Driver == DriverClaude ||
 				(policy == cartridge.ToolReadExec && (p.Driver == DriverCodex || p.Driver == DriverKimi || p.Driver == DriverGrok || p.Driver == DriverHermes || p.Driver == DriverKilo)) ||
 				(policy == cartridge.ToolReadWrite && p.Driver != DriverNone)
+			if policy == cartridge.ToolBrowse {
+				// Not every Claude Code account: only the three that run
+				// Anthropic models, which read screenshots.
+				want = p.ID == "claude" || p.ID == "claude-work" || p.ID == "claude-animus"
+			}
 			assert.Equal(t, want, p.allows(policy), "%s %s", p.ID, policy)
 			got := allowedProviders([]Provider{p}, builtinDrivers, policy, func(Driver) bool { return true })
 			if want {

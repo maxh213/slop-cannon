@@ -92,6 +92,96 @@ type PlanProduced struct {
 // Kind implements [Event].
 func (PlanProduced) Kind() Kind { return KindPlanProduced }
 
+// UXAuditOutcome is how one audit by the UX steward ended.
+type UXAuditOutcome string
+
+// The outcomes of an audit.
+const (
+	// UXAuditFiled is an accepted audit whose beads were filed.
+	UXAuditFiled UXAuditOutcome = "filed"
+	// UXAuditClean is an accepted audit that proposed no bead: nothing was
+	// overloaded.
+	UXAuditClean UXAuditOutcome = "clean"
+	// UXAuditRejected is an audit whose report broke a rule sc checks every
+	// audit against, on every attempt of its firing. Nothing of it was
+	// acted on.
+	UXAuditRejected UXAuditOutcome = "rejected"
+	// UXAuditFailed is an audit that produced no report: the app did not
+	// come up, the session failed, or the beads could not be filed.
+	UXAuditFailed UXAuditOutcome = "failed"
+)
+
+// Valid reports whether o is one of the declared outcomes.
+func (o UXAuditOutcome) Valid() bool {
+	switch o {
+	case UXAuditFiled, UXAuditClean, UXAuditRejected, UXAuditFailed:
+		return true
+	}
+	return false
+}
+
+// Accepted reports whether the audit's report was accepted.
+func (o UXAuditOutcome) Accepted() bool { return o == UXAuditFiled || o == UXAuditClean }
+
+// UXAuditFinished is published when an audit by the UX steward ends,
+// however it ends. It carries counts, never the report: the report is in
+// the run directory and on the run epic.
+type UXAuditFinished struct {
+	Meta
+	// Audit is the audit's number in its run, from 1.
+	Audit int `json:"audit"`
+	// Agent is the steward that made it; empty when the audit failed before
+	// one was fired.
+	Agent domain.AgentID `json:"agent,omitempty"`
+	// Outcome is how it ended.
+	Outcome UXAuditOutcome `json:"outcome"`
+	// Commit is the commit that was audited, when the audit got that far.
+	Commit string `json:"commit,omitempty"`
+	// Screens, Findings and Beads count what an accepted audit reported.
+	// Beads is the number filed.
+	Screens  int `json:"screens"`
+	Findings int `json:"findings"`
+	Beads    int `json:"beads"`
+	// Err says why a rejected or failed audit ended that way.
+	Err string `json:"err,omitempty"`
+}
+
+// Kind implements [Event].
+func (UXAuditFinished) Kind() Kind { return KindUXAuditFinished }
+
+// UXPlanReviewed is published each time the UX steward has reviewed a
+// product-owner plan, before any of its beads is created. A round of
+// planning publishes one per review: the first, and one after each
+// revision the steward asked for. It carries counts; the review itself is
+// posted on the run epic.
+type UXPlanReviewed struct {
+	Meta
+	// Round is the planning round the plan belongs to, the number in the
+	// steward's agent id (steward-plan-<round>).
+	Round int `json:"round"`
+	// Revision is how many times the product owner had revised the plan
+	// before this review: 0 for the first review of the round.
+	Revision int `json:"revision"`
+	// Agent is the steward that made the review.
+	Agent domain.AgentID `json:"agent"`
+	// Outcome is the steward's: approve, or revise.
+	Outcome domain.UXPlanReviewOutcome `json:"outcome"`
+	// Notes and ReviseItems count the review's items by action.
+	Notes       int `json:"notes"`
+	ReviseItems int `json:"revise_items"`
+	// Dropped is how many beads the veto dropped: the ones named in revise
+	// items and every bead that depends on one. Non-zero only on the last
+	// review of a round whose revisions were spent; a revise outcome with
+	// nothing dropped sent the plan back to the product owner.
+	Dropped int `json:"dropped"`
+}
+
+// Kind implements [Event].
+func (UXPlanReviewed) Kind() Kind { return KindUXPlanReviewed }
+
+// Vetoed reports whether the review ended its round with the veto.
+func (e UXPlanReviewed) Vetoed() bool { return e.Dropped > 0 }
+
 // ErrInvalidPlanReviewed is wrapped by every PlanReviewed.Validate failure.
 var ErrInvalidPlanReviewed = errors.New("events: invalid plan review")
 

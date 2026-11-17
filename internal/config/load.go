@@ -574,6 +574,7 @@ func (e *Effective) mergeLayer(f *File, path string, src Source) error {
 		e.Limits.MaxPlanFailures = *v
 		e.Sources[KeyMaxPlanFailures] = src
 	}
+	e.mergeSteward(&f.Steward, base, src)
 	for name, rc := range f.Roles {
 		role, err := domain.ParseRole(name)
 		if err != nil {
@@ -764,7 +765,7 @@ func (e *Effective) validate() error {
 	if e.AutoMerge && len(e.AutoMergeChecks) == 0 {
 		return &ValidationError{Path: e.pathOf(KeyAutoMerge), Key: KeyAutoMerge, Msg: ErrAutoMergeNeedsChecks.Error()}
 	}
-	return nil
+	return e.validateSteward()
 }
 
 // ErrAutoMergeNeedsChecks refuses auto_merge without a name in
@@ -902,6 +903,7 @@ func (e *Effective) Entries() []Entry {
 	add(KeyMaxCostUSD, strconv.FormatFloat(e.Limits.MaxCostUSD, 'f', -1, 64), e.Sources[KeyMaxCostUSD])
 	add(KeyMaxPlanRejections, strconv.Itoa(e.Limits.MaxPlanRejections), e.Sources[KeyMaxPlanRejections])
 	add(KeyMaxPlanFailures, strconv.Itoa(e.Limits.MaxPlanFailures), e.Sources[KeyMaxPlanFailures])
+	e.stewardEntries(add)
 	for _, role := range domain.Roles() {
 		key := KeyRoles + "." + role.String() + ".cartridge"
 		if name, ok := e.Roles[role]; ok {

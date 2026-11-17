@@ -3,7 +3,7 @@
 Every row below is keyed by words `sc` can actually print, exactly as they
 appear in the output — not by the name the code knows the failure under.
 Find the words you saw, read what happened, do the thing in the last
-column. Errors are the first eleven sections; the warnings a run prints
+column. Errors are the first twelve sections; the warnings a run prints
 while it carries on are under [Warnings the run prints](#warnings-the-run-prints),
 and what `sc doctor` itself says is under
 [What `sc doctor` prints](#what-sc-doctor-prints). A handful of tests in
@@ -54,7 +54,8 @@ because they are what makes this a complete list rather than a sample:
   at exist, and something points at this one.
 
 **Start here, whatever the message.** `sc doctor` checks git, `bd`, `gh`, the
-cartridge CLIs, the repository and the bead database in one pass, prints a
+cartridge CLIs, the repository and the bead database (and, while the UX
+steward is on, everything it needs to look at the app) in one pass, prints a
 hint under every row that is not `pass`, and exits 1 when anything failed.
 When a run refuses to start, `sc` prints the failing rows itself as a
 numbered fix list — the same words, from the same check — and then suggests
@@ -89,7 +90,7 @@ file by file, including the copy of every prompt an agent was fired with.
 | `could not lower the run's priority` | The run could not set its niceness (`nice` in the config), usually because the system refused it. The run fires anyway at normal priority. | Nothing, or set `nice = 0` to stop trying. |
 | `must be between 0 (leave the priority alone)` | `nice` in a config file is negative or above 19. A negative niceness would need privileges and would raise the run above the rest of the machine. | Use a value from `0` (leave the priority alone) to `19` (the lowest). |
 | `must not be empty` | A flag that needs a value was given an empty one: `-m ""`, `--cartridge ""`, `sc vibes --add ""`. | Give it a value, or leave the flag out and keep the configured default. |
-| `must not be negative` | `sc tui-demo --delay` was given a negative pause between events. | Use `0` for no pause, or a duration such as `--delay 40ms`. |
+| `must not be negative` | `sc tui-demo --delay` was given a negative pause between events, or `steward.audit_every` or `steward.max_plan_revisions` is negative in a config file. | Use `0` for no pause, or a duration such as `--delay 40ms`. For the two keys, `0` means no automatic audits and no revision of a plan the steward objects to. |
 | `a resumed run keeps its original brief` | `-m` was combined with `--resume`. A resumed run continues the beads the earlier run planned, so a new brief would have nowhere to go. | Drop `-m` to resume, or drop `--resume` to start a new run from the brief. |
 | `the TUI needs a terminal: stdin and stdout are not a TTY` | The full-screen interface was asked for from a pipe, a CI job, or an editor's task runner. | Add `--headless` for log lines, or `--headless --json` for one JSON envelope per event. |
 | `tui-demo needs a terminal: stdin and stdout are not a TTY` | The same, for `sc tui-demo`. | Run it in a terminal, or use its `--json` output. |
@@ -145,7 +146,7 @@ from; the keys are documented in [config.md](config.md).
 | `schema_version must be a positive integer` | The config file's `schema_version` is missing, negative or not a number. | Remove the key to get the current default, or set it to the version in [config.md](config.md). |
 | `schema_version must be an integer` | The `schema_version` key holds something that is not a number at all — a string, or a table. | Set it to the version in [config.md](config.md), or remove the key to get the current default. |
 | `no migration to version` | The config file declares a `schema_version` this `sc` has no upgrade path from, usually a file written by a newer `sc`. | Upgrade `sc`, or set the key to the version in [config.md](config.md). |
-| `bytes exceeds the` | A vibes or rules file is larger than the per-file limit. Every agent is given these files, so an oversized one would crowd the work out of the prompt. | Trim it, or point at the section that matters. |
+| `bytes exceeds the` | A vibes or rules file, or a flows or principles file of the UX steward, is larger than the per-file limit. An agent is given these files whole, so an oversized one would crowd the work out of the prompt. | Trim it, or point at the section that matters. |
 | `is not supported yet` | A cartridge name outside `claude`, `cursor`, `dandelion`, `agy`, `codex`, `kimi`, `grok`, `junie`, `hermes` and `kilo`. `codex-animus` is a Dandelion provider, not a direct cartridge. | `sc cartridge --add claude --model <model>`, `sc cartridge --add cursor --model auto`, `sc cartridge --add kilo --model deepseek/deepseek-v4.1-flash-1017` or `sc cartridge --add dandelion --model high`. |
 | `the router picks the real model` | `[cartridges.dandelion] model` is something other than `high` or `standard`. The router names the real model itself, so the key only selects `dandelion route --high` or plain `dandelion route` (D-30). A role model of `standard` or `high` selects the per-firing mode instead (case and whitespace tolerated); empty, other and legacy values fall back to the configured mode rather than failing. The routed model still replaces `spec.Model` for the delegated CLI. | `sc cartridge --add dandelion --model high` (or `standard`). |
 | `is not configured` | The active cartridge names an entry no config file defines, usually after hand-editing or removing one. | Add it back, or `sc cartridge --use NAME` to pick one that exists. |
@@ -153,8 +154,9 @@ from; the keys are documented in [config.md](config.md).
 | `cartridge name must not be empty` | `--add` or `--use` was given an empty name. | Name the cartridge: `sc cartridge --use claude`. |
 | `--model requires --add NAME` | `sc cartridge --model <model>` was given on its own. A model belongs to the cartridge being added, so there is nothing to attach it to. | `sc cartridge --add claude --model <model>`; `sc cartridge --list` shows what is configured. |
 | `nothing removed` | `sc vibes --remove` or `sc rules --remove` named a file that is not in that list. | `sc config show` lists the files that are; paths are compared after resolving them. |
-| `not a regular file` | A vibes or rules path is a directory, a device or a socket. | Point at a file. |
-| `not valid UTF-8 text` | A vibes or rules file is not text, so no agent could be given it. | Convert it to UTF-8, or point at the source document instead. |
+| `not a regular file` | A vibes or rules path, or a flows or principles path of the UX steward, is a directory, a device or a socket. | Point at a file. |
+| `is not WIDTHxHEIGHT` | A browser viewport, the size the UX steward's browser looks at a page in, is not written as a width, an `x` and a height in CSS pixels, each from 10 to 99999. | Write it like `1280x800` or `390x844`. |
+| `not valid UTF-8 text` | A vibes or rules file, or a flows or principles file of the UX steward, is not text, so no agent could be given it. | Convert it to UTF-8, or point at the source document instead. |
 | `contains NUL bytes; not a text file` | The same, for a binary file that happens to decode. | As above. |
 | `no editor configured: set $EDITOR (for example: export EDITOR=vim)` | `sc config edit` has no editor to open. | Export `EDITOR`, or edit the file the message names by hand. |
 | `agents: exclude pattern` | An entry of the `exclude` key is not a valid glob — usually an unclosed `[` class, as in `exclude = ["secrets/[a-z"]`. The run refuses to start rather than leave you believing a file is hidden when it is not (P9-05). | Fix or drop the pattern the message names; `exclude` takes [path.Match](https://pkg.go.dev/path#Match) globs such as `"*.key"`, `"secrets/*"` or `"deploy/**"`. |
@@ -188,7 +190,9 @@ adapters.
 | `could not obtain a fresh dandelion route for launch` | sc could not replace a cached or refused Kilo route with a fresh usable route. No provider process was launched by that attempt. | Check `dandelion route` and `kilo profile --json`; enable another provider if Kilo remains unavailable. |
 | `dandelion cannot route` | `dandelion route` exited 2: its `routes.json` is unreadable or invalid; the rest of the message is dandelion's own reason. Every firing on the cartridge fails until it is fixed. | Fix the file the message names, then fire again. |
 | `which is not one sc can drive` | The router named an account sc has no adapter for, although it was told to skip it in `DANDELION_DISABLE` (usually a dandelion newer than the table in `internal/cartridge/dandelion`). Treated as no route. | Refresh the provider table (`testdata/dandelion/README.md`), or put the account in `DANDELION_DISABLE` yourself. |
-| `which cannot hold` | The router named a provider outside the firing's native-policy set. `read_only` is Claude only; `read_exec` allows Claude, Codex/Codex Animus, Kimi, Grok, Hermes and Kilo; `read_write` allows every routable installed provider. Agy and Grok `read_only` are deliberately disabled. | Nothing; sc refuses the route rather than relax enforcement. If it repeats, the router is ignoring `DANDELION_DISABLE`. |
+| `which cannot hold` | The router named a provider outside the firing's native-policy set. `read_only` is Claude only; `browse` is `claude`, `claude-work` and `claude-animus` only, the Claude accounts whose models read screenshots; `read_exec` allows Claude, Codex/Codex Animus, Kimi, Grok, Hermes and Kilo; `read_write` allows every routable installed provider. Agy and Grok `read_only` are deliberately disabled. | Nothing; sc refuses the route rather than relax enforcement. If it repeats, the router is ignoring `DANDELION_DISABLE`. |
+| `browse is unavailable: sc can give a browser only to Claude Code` | A firing that needs a browser, which is the UX steward looking at the running product, was given a cartridge that cannot be handed one. Only Claude Code can: sc gives it one browser server and a closed list of that server's tools. The message names the adapter that refused, and nothing was started. | Put the steward on Claude Code: `[roles.steward] cartridge = "claude"`, or `"dandelion"`, which serves it through its `claude`, `claude-work` and `claude-animus` accounts. See [cartridges.md](cartridges.md#the-browser-of-a-browse-firing). |
+| `could not write the browser MCP config` | A firing that needs a browser could not be given one: the file that hands the browser server to Claude Code could not be written under the run directory. The rest of the message is the operating system's reason. The session was not started, because it would have had no browser. | Fix what the message names, usually a full disk or a state directory that is not writable (`$XDG_STATE_HOME/slop-cannon`). |
 | `which needs` | The router named a provider whose delegated CLI is not currently on `PATH`, so the route is refused instead of failing after launch. | Install that provider's CLI, or disable the provider in `DANDELION_DISABLE`. |
 | `[ <effort>] <account>` | `dandelion route` printed a line that is not `<model>[ <effort>] <account>`. Reported as a crash with the line. | Run `dandelion route` yourself; upgrade dandelion or sc if its format changed. |
 | `config dir:` | sc could not work out the `CLAUDE_CONFIG_DIR` a dandelion Claude account launches with, because `$HOME` is not set and neither is the account's `DANDELION_CLAUDE_*_CONFIG_DIR`. | Set `HOME`, or the account's variable under `[cartridges.dandelion] env`. |
@@ -236,6 +240,33 @@ not rewritten. Dashboard balance projection separately normalizes literal
 into a usage window. The final live `balance $31.23` appears exactly once
 with no synthetic gauge, and Kilo remains visible in `usage only` with zero
 windows.
+
+## The UX steward and `sc demo`
+
+The UX steward looks at the running app in a browser, so `sc` has to be told
+how to start the app: the `[steward]` keys in [config.md](config.md). `sc
+demo` starts it the same way for a person. `sc doctor` checks the rest while
+the steward is on; its rows are under
+[What `sc doctor` prints](#what-sc-doctor-prints).
+
+| Message | What happened | What to do |
+|---|---|---|
+| `must be set when steward.enabled is true: it is the command that starts the app the steward looks at` | `[steward] enabled = true` is in a config file and `steward.serve_command` is empty. The steward looks at the running app, and `sc` has not been told how to start it. The configuration is refused as a whole, so every command that reads it says this, and `sc doctor` says it on its `config` row. | Set `serve_command` under `[steward]` in the file the message names: a command that starts the app in the foreground on `127.0.0.1:$SC_UX_PORT` and exits on SIGTERM. It is easiest to leave `enabled` off until `sc demo`, which needs only this key, serves the app. |
+| `must list at least one file when steward.enabled is true: the flows are the journeys the steward walks` | The steward is on and `steward.flows` is empty. The flows files tell it how to sign in and which journeys to walk; without one it has nothing to look at. | List at least one Markdown file under `flows`. A path is relative to the config file's own directory, like a rules file, so a file in the repository's `docs/` is `../docs/flows.md`. |
+| `must list at least one path glob while steward.visual_review is true: a change is user-facing when its diff touches one` | The steward is on with `visual_review` left on, and `steward.ui_paths` is empty, so no change could ever count as user-facing. | List the paths the interface lives under, for example `ui_paths = ["web/*", "templates/*"]`, or set `visual_review = false`. |
+| `must be a URL path that starts with` | `steward.ready_path` is not a path: it has no leading `/`, or it has a space in it. `sc` appends it to the served app's base URL and polls the result. | Write it like `/` or `/healthz`. |
+| `is not a valid glob (it takes path.Match syntax` | An entry of `steward.ui_paths` is not a valid glob, usually an unclosed `[` class. | Fix or drop the pattern the message names; the syntax is the one `exclude` takes. |
+| `the UX steward is enabled, but its cartridge` | A run was refused before it started: the steward is on, and the cartridge it would fire on (`[roles.steward] cartridge`, else the active cartridge) cannot be handed a browser. Only Claude Code can, directly or through Dandelion. Nothing was built or locked. A run is refused the same way, with `steward.flows:` or `steward.principles:` and the file's name, when one of those files cannot be read. | Set `[roles.steward] cartridge = "claude"` (or `"dandelion"`), or turn the steward off with `steward.enabled = false`. For a file, fix the path under `[steward]` or remove it. |
+| `sc audit needs a browser, but the UX steward's cartridge` | `sc audit` was refused before it started anything: the steward is off (`sc audit` does not need it on), and the cartridge it would fire on (`[roles.steward] cartridge`, else the active cartridge) cannot be handed a browser. Only Claude Code can, directly or through Dandelion. With the steward on, the same refusal reads `the UX steward is enabled, but its cartridge`. | Set `[roles.steward] cartridge = "claude"` (or `"dandelion"`) in the repository's or the global config. |
+| `sc demo needs steward.serve_command: the command that starts the app on 127.0.0.1:$SC_UX_PORT` | `sc demo` was run in a repository whose configuration has no `steward.serve_command`, so `sc` does not know how to start the app. | Set it under `[steward]` in the file the message names. `sc demo` needs only this key; the steward does not have to be enabled. |
+| `the app did not come up` | `sc` ran `steward.serve_command` and the app never answered `GET <ready_path>` with a 2xx. `sc` stopped the command and everything it had started. The rest of the line is the reason, and `sc demo` prints the end of what the command printed above it. | Read the reason and the command's output; the next two rows are the usual reasons. |
+| `no 2xx from GET` | The app did not answer within `steward.serve_timeout`. The message ends with what the last poll saw. `nothing was listening`: the app is not listening on `127.0.0.1:$SC_UX_PORT`, because it ignored the variable or bound another address. `status 301` or `302`: `ready_path` redirects, and a redirect is not an answer (a static file server redirects `/index.html` to `/`). `status 404` or `500`: the path is wrong, or the app is failing. | Make the command listen on `127.0.0.1:$SC_UX_PORT`, point `ready_path` at a path that answers 200 without signing in, or raise `serve_timeout` for an app that is slow to build. |
+| `the serve command exited before the app answered` | The command ended by itself, with the exit status the message carries, before the app answered. It crashed, or it started the app in the background and returned. | Run it by hand: `SC_UX_PORT=8123 sh -c '<serve_command>'` in the repository. It must stay in the foreground until it is stopped. |
+| `the serve command must stay in the foreground` | `sc demo` was serving the app and its command ended by itself. | As above. |
+| `making a copy of` | `sc demo` could not make the throwaway copy of the default branch it serves. The rest is git's own reason. | Usually a stale worktree registration or a full disk: `git worktree prune` in the repository, then try again. |
+| `sc demo could not remove its copy of the default branch` | A warning after `sc demo` stopped: the throwaway copy it served, under the state directory, could not be removed. The warning names the directory. | Delete the directory, then `git worktree prune` in the repository. |
+| `sc audit needs steward.serve_command and at least one steward.flows file` | `sc audit` was run in a repository whose configuration does not say how to start the app or which journeys to walk. The steward does not have to be enabled for `sc audit`, but an audit is made of those two keys. | Set `serve_command` and `flows` under `[steward]` in the file the message names. `sc demo`, which needs only the serve command, is a quick way to check that the app starts. |
+| `no audit was produced` | `sc audit` ended without a report it could accept. The rest of the line says why: `the app did not come up` (the end of the serve command's output is printed above it), a report the steward broke a rule in on every attempt (the reasons are listed; see the `was never saved` and `there is no screenshot at viewport` rows under [Agents and their answers](#agents-and-their-answers)), the steward's session failing, or `the audit did not finish in time`. Nothing was filed, the app was stopped and the copy of the default branch removed. The prompt the steward was given is in `prompts/` of the audit's directory, `audits/<timestamp>/` under the repository's state directory. | Fix what the reason names and run `sc audit` again. |
 
 ## The bead tracker (`bd`)
 
@@ -407,6 +438,10 @@ whole files from an agent.
 | `beads, the limit is` | A producer has more beads than `max_beads_per_plan` allows, so it is refused and re-planned. Parallel rounds also have the combined cap above. | Nothing, usually: the next plan is smaller. Raise `max_beads_per_plan` in the config when the brief is genuinely large. |
 | `orchestrator: planning: the product owner could not produce a usable plan` | Brief mode gave up after the configured number of rejected or failed plans. | Rewrite the brief in smaller, concrete terms, or raise `limits.max_plan_rejections` and `limits.max_plan_failures`. |
 | `agents: prompt is over its token budget` | Even after dropping everything droppable, the assembled prompt exceeds the budget. | Split the bead, or trim the vibes and rules files: they are sent to every agent. |
+| `was never saved: take it with the screenshot tool` | The UX steward's audit named a screenshot that is not in the audit's `shots/` directory. `sc` checks every name against the files the browser saved, because a name with no file behind it is a screen the steward did not look at. `screenshot … is an empty file` and `screenshot … is older than this audit` are the same check. The firing is retried with the reason, and the audit is rejected only if every attempt breaks a rule. | Nothing, usually. If every audit says it, the browser cannot take screenshots at all: `sc doctor` checks the Chromium the browser server needs and prints the command that installs it. |
+| `the verdict names no screenshot` | The UX steward's visual review gave a verdict with an empty `screenshots` list. `sc` requires at least one, and checks each against the review's `shots/` directory (the `was never saved` row above), because a verdict with no picture behind it is a screen nobody looked at. The firing is retried with the reason; a review that breaks it on every attempt fails like any agent, and the bead is not approved. | Nothing, usually. If it repeats, see the `was never saved` row above. |
+| `there is no screenshot at viewport` | The steward's audit has no screenshot for one of the sizes in `steward.viewports`, so `sc` cannot tell that the screens were looked at in it. Retried like the row above. | Nothing, usually. If it repeats for one size, check that the app renders at it, or remove it from `steward.viewports`. |
+| `the audit did not finish in time (steward.audit_timeout)` | The steward's audit session ran longer than `steward.audit_timeout` and was stopped. The app it was looking at was stopped and the copy of the default branch removed. | Raise `steward.audit_timeout`, or shorten the journeys in the `steward.flows` files: each one is walked at every viewport. |
 | `is not allowed from an agent session` | An agent ran a git command the guard on its `PATH` refuses (P9-22). Agents work in their own worktree and commit there; `sc` pushes, opens the pull request and merges. The refused verbs are the ones that could move a branch outside that worktree — `push`, `pull`, `fetch`, `checkout`, `switch`, `clean`, `branch -D`, `config`, and anything git has grown since. | Nothing: it is working as intended, and the agent is told what it may run instead. You see it in `sc logs <bead-id>`, not on your own terminal. |
 | `git may only be run inside` | The same guard, from the other side: an agent left its worktree — `cd` into the repository, say — and ran git there, where the default branch is the one checked out. | As above. |
 | `agents: cartridge has no tool controls and the copied-worktree fallback is not implemented` | A cartridge that cannot restrict its own tools was selected, and the degrade that would contain it is not built (P5-06). | Keep that role on Claude, whose tool controls are native. Cursor has none (D-29), so its read-only firings run in a copy of the worktree, and a product owner fired without a worktree (planning, arbitration) cannot be copied. |
@@ -494,7 +529,8 @@ A warning is not an error: the run carries on. It is what `sc` says when
 something degraded — a bead abandoned, a plan dropped, a step skipped — and
 it reaches `sc.log`, `events.jsonl`, the TUI's log pane and `sc status`
 alike, tagged with the component that raised it (`planning`, `scheduler`,
-`delivery`, `gates`, `pr-review`, `supervisor`, `run`, `limits`, `rules`).
+`delivery`, `gates`, `pr-review`, `supervisor`, `run`, `limits`, `rules`,
+`steward`).
 Most of them need nothing from you; the ones that do are here.
 `TestTroubleshootingCoversEveryWarningTheRunRaises` holds this list to
 every warning the code can raise, so a new one is documented here or
@@ -530,6 +566,65 @@ exempted in the test with a written reason.
 |---|---|---|
 | `is out of credits and is retired for this run (D-18)` | That cartridge is dead for the rest of the run. When the last one goes, the run ends with exit code 3. | Add another cartridge and `sc cartridge --use` it, or wait for the quota window. |
 | `is rate limited; pausing it for` | The CLI reported a temporary limit, so `sc` is holding that cartridge for the time in the message. | Nothing, unless it repeats — then lower `ammo`. |
+
+### The UX steward's audits
+
+An autopilot run with the steward on audits the running app now and then
+(`steward.audit_every`, `steward.audit_min_interval`). An audit never fails
+the run: whatever happens to it, the app it served is stopped, its copy of
+the default branch is removed, and the run carries on. `sc status` shows the
+steward's line: the last audit, what the next one is waiting for and the
+last error.
+
+| Message | What happened | What to do |
+|---|---|---|
+| `the UX audit failed` | An audit ended without a report. The error says how far it got: `could not make a copy of the default branch to audit` (git's reason follows), `could not start the app to audit` (the serve command's reason follows, as for `sc demo`), or `the steward's session failed` (the cartridge failed, could not be handed a browser, or ran out of `steward.audit_timeout`). Nothing was filed. The next audit waits `steward.audit_min_interval`, doubled for each failure in a row up to 24 hours; the count and the time are in the message. A run stopping mid-audit is not a failure and earns no wait. | Read the error. `sc audit` makes one audit outside the run and prints the same reason, and `sc demo` checks the serve command on its own. For a cartridge that cannot be handed a browser, see `the UX steward is enabled, but its cartridge`. |
+| `the UX steward's audit was rejected and nothing was filed` | The steward reported on every attempt and `sc` refused each report: it named a screenshot that was never saved, left a viewport without one, cited a screen or finding it had not reported, proposed more than `steward.max_beads_per_audit` beads, or proposed beads a product owner's plan could not contain (a cycle, a duplicate of an open bead). The reasons are in the error. The wait before the next audit is the same as for a failed one. | Nothing at once. If it repeats, run `sc audit` to see the reasons outside the run; see the `was never saved` row under [Agents and their answers](#agents-and-their-answers). |
+| `could not remove the UX audit's copy of the default branch at` | After an audit, its throwaway worktree (`ux/audits/<n>/wt` under the run directory, or `audits/<timestamp>/wt` under the state directory for `sc audit`) could not be removed. A run's next audit tries again. | Delete the directory the warning names, then `git worktree prune` in the repository. |
+| `could not write the UX audit's report into` | The audit was accepted and its beads were filed, but `audit.json` and `audit.md` could not be written beside its screenshots. | Check the disk and the permissions on the run directory. The audit is also on the run epic as a comment. |
+| `could not record the UX audit on the run epic` | `bd` would not take the audit's comment on the run's epic. The beads were filed. | `sc doctor`. The report is in `audit.json` under `ux/audits/<n>/` in the run directory. |
+| `could not save the UX steward's state to` | `ux/state.json` in the repository's state directory could not be written, so the time and commit of the last audit, or a wait earned by failures, may not outlive this run. A later run may audit sooner than `steward.audit_min_interval`. | Check the permissions on the directory the message names. |
+| `could not read the UX steward's state; this repository is treated as never audited` | `ux/state.json` exists but could not be read or parsed. The run audits as if no audit had ever finished, which costs at most one audit too many. | Delete the file: the next accepted audit writes a new one. |
+| `could not save the UX placement rules to` | An audit was accepted, but its placement rules could not be written to `ux/placement-rules.json` in the repository's state directory. The set stored before stays in force, and the next accepted audit tries again. | Check the permissions on the directory the message names. |
+| `could not use the UX placement rules` | `ux/placement-rules.json` could not be read, is not JSON, or holds a set over a bound (40 rules, 300 characters a rule with its surface, 8 KiB in all): usually a hand edit. The prompts that carry the rules (the product owner's plan, engineers, `ux` testers, the steward) go without them, and the warning is not repeated for the same problem. `sc audit` prints the same warning and audits without them. | Fix or delete the file; the next accepted audit writes a new set. `sc status` shows the problem on its `placement rules` line. |
+| `could not list the run's beads to decide whether a UX audit is due` | `bd` failed while the audit loop counted the beads closed since the last audit and the steward's own open ones. No audit starts until a listing works; the same error is not reported twice in a row. | `sc doctor`. |
+
+### The UX steward's plan reviews
+
+With the steward on and `steward.plan_review` true, an autopilot run shows
+every product-owner plan to the steward before any of its beads is created.
+The review happens inside the planning round, so nothing else plans while it
+runs. The steward approves the plan, with notes that are appended to the
+beads they name, or sends beads back; the product owner revises at most
+`steward.max_plan_revisions` times, and after that the veto falls. Each
+review is a `ux_plan_reviewed` event and a comment on the run epic, and
+`sc status` counts them on the steward's line. Beads an audit files are
+never reviewed.
+
+| Message | What happened | What to do |
+|---|---|---|
+| `the UX steward could not review the plan, so it was not applied` | The review failed after the supervisor's retries: the steward's session crashed, timed out or was out of credits, every reply broke a rule `sc` checks (an outcome that disagrees with its items, a bead key the plan does not have), or a `steward.principles` file could not be read. The veto fails closed (S4): nothing of the plan was created. The round counts as a failed plan, with the same counter and back-off as `the planning product owner failed`, and gives up the same way at `limits.max_plan_failures`. The count is in the message and the reason in the error. | `sc logs steward-plan-<round>` shows the session. Repeated failures are usually the steward's cartridge: `sc doctor`. To plan without reviews, set `steward.plan_review = false`. |
+| `the UX steward vetoed` | The steward still asked for revisions after the product owner had revised `steward.max_plan_revisions` times, so the beads named in its revise items, and every bead that depends on one, were dropped. The message names each with the reason. The rest of the plan was created with the steward's notes; a plan left with no beads is an empty plan, and the run idles as after any. | Nothing at once: autopilot plans again. If the same kind of bead keeps being vetoed, read the placement rules (`sc status` shows where they are) and the last audit, or raise `steward.max_plan_revisions`. |
+| `could not record the UX steward's plan review on the run epic` | `bd` would not take a review's comment on the run's epic. The plan was applied as reviewed. | `sc doctor`. The review's counts are in the `ux_plan_reviewed` events. |
+| `could not read the UX steward's state; the plan is reviewed without the last audit's screens` | `ux/state.json` exists but could not be read or parsed, so the steward reviewed the plan from the code and the placement rules alone. | Delete the file: the next accepted audit writes a new one. |
+
+### The UX steward's visual reviews
+
+With the steward on and `steward.visual_review` true, in every run mode, a
+bead whose change set (against its merge base with the default branch)
+touches a `steward.ui_paths` glob is user-facing: its review needs a verdict
+on the `visual` lens as well as the testers', and it is approved only once
+that lens has approved too. `sc` serves the bead's own worktree and the
+steward follows the engineer's demo steps in a browser. Every visual verdict
+is a `verdict` comment on the bead, like a tester's, and `sc demo <bead-id>`
+prints the demo steps in force.
+
+| Message | What happened | What to do |
+|---|---|---|
+| `No visual demo for a user-facing change` | The item `sc` itself raised on the visual lens, instead of firing the steward: the bead is user-facing and no implementation report or answer of its engineer gave demo steps. It names up to three of the matching files. The engineer answers it with the steps in `demo`, and the steward then follows them. | Nothing: the engineer is asked in its next round. If a bead keeps being sent back for it, check `steward.ui_paths` is not matching files no user ever sees. |
+| `the app did not start from the bead's worktree` | `sc` tried twice to serve the bead's worktree with `steward.serve_command` for the visual review, and the app did not answer on `steward.ready_path`. It recorded a `visual` verdict asking for changes, with one `major` item carrying the reason and the end of what the serve command printed, and the engineer fixes it like a failed check. The bead is not approved while it stands. | Read the item (`bd show <bead-id>`). If the default branch serves fine and the bead's worktree does not, the change broke start-up. If neither does, see the rows under [The UX steward and `sc demo`](#the-ux-steward-and-sc-demo). |
+| `the UX steward's visual review could not read` | A `steward.flows` or `steward.principles` file could not be read when a visual review or an engineer's "Demo environment" section was put together, so the firing went ahead without it. | Restore the file or fix the path in `[steward]`; the next firing reads it again. |
+| `could not read the change set to tell whether the bead is user-facing` | A resumed or adopted bead's change set could not be read, so `sc` could not match it against `steward.ui_paths`. It reviews such a bead visually rather than risk approving a user-facing change without the steward. | Nothing, usually: the next submission reads the change set again. If it repeats, check the bead's worktree with `git -C <run-dir>/wt/<bead-id> status`. |
 
 ### The run and its shutdown
 
@@ -674,7 +769,7 @@ carry, rather than the errors above.
 
 | Message | What happened | What to do |
 |---|---|---|
-| `not found on PATH` | The tool that row names — `git`, `bd`, `gh`, or a cartridge's CLI — is not installed, or not on the `PATH` `sc` sees. | Install it, or, for a cartridge, set `command` under `[cartridges.<name>]` to its absolute path. `gh` is only needed for safety-on delivery and pull request review. |
+| `not found on PATH` | The tool that row names — `git`, `bd`, `gh`, a cartridge's CLI, or on the `steward:browser` row the first word of `steward.browser_command` (`npx` unless you changed it) — is not installed, or not on the `PATH` `sc` sees. | Install it, or, for a cartridge, set `command` under `[cartridges.<name>]` to its absolute path. `gh` is only needed for safety-on delivery and pull request review. `npx` comes with Node.js; the steward's browser cannot start without the command that row names. |
 | `--version failed` | The tool is on `PATH` but `git --version` or `gh --version` did not run: a wrapper script, a broken install, or a binary for another architecture. | Run the command yourself; the row carries what it printed. |
 | `git status failed in` | The repository row could not read the working tree's state. | Run `git status` in the directory the row names; it is usually a permissions problem or a repository another user owns. |
 | `does not ignore .env` | The repository's `.gitignore` does not ignore dotenv files, and an engineer that commits one has leaked the credential whatever the prompts said (P9-05). | Add `.env` to `.gitignore`. It is a warning, not a refusal. |
@@ -691,6 +786,12 @@ carry, rather than the errors above.
 | `clean-tree check skipped: git is not usable` | The repository row could not run because the `git` row failed. | Fix `git` first; the rest of the report is still worth reading. |
 | `not initialised:` | The repository has no `.beads/` directory. | Nothing to do before a run: `sc` creates one (D-13). `bd init` does it by hand. |
 | `could not be read:` | A file `sc doctor` checks — the config, the repository's `.gitignore` — could not be opened. | The row names it; check its permissions. |
+| `cannot be given to the steward` | The `steward:flows` or `steward:principles` row: a file listed under `[steward]` is missing, is not a regular file, is not UTF-8 text or is over 64 KiB. The row counts them and carries the first problem, which names the file. A run with the steward on refuses to start until it is fixed. | Fix the path or remove it. A relative path is relative to the config file's own directory, so a file in the repository's `docs/` is `../docs/flows.md`. |
+| `the browser server's Chromium is not installed` | The `steward:chromium` row: the browser server the steward's browser runs on (`steward.browser_command`) runs one Chromium build of its own, and that build is not in Playwright's cache. The row names the build and the directory it belongs in; `sc` asked the server itself, with its installer's dry run. Another Chromium on the machine does not count. | Run the command in the row's hint, which is `steward.browser_command` followed by `install-browser chrome-for-testing`. Once per machine, and again after the server's version changes. `sc` never installs it for you. |
+| `could not ask the browser server which Chromium it needs` | The same row as a warning: the installer's dry run did not finish or named no Chromium. `npx` could not fetch the package, or `steward.browser_command` names a server with no such installer. The build may well be installed; `sc` could not tell. | Run the command in the hint with `--dry-run` added and read what it says. If the build is missing, the steward's first look at the app says so. |
+| `names a browser that is not there` | The same row when `steward.browser_command` carries `--executable-path`: the file it names does not exist. | Point it at a Chromium or Chrome binary, or drop the flag so the server uses its own build. |
+| `cannot be given a browser, and the steward looks at the app through one` | The `steward:cartridge` row: the cartridge the steward fires on (`[roles.steward] cartridge`, else the active one) cannot be handed a browser. Only Claude Code can, directly or through Dandelion. A run refuses to start in the same words as `the UX steward is enabled, but its cartridge`. | Set `[roles.steward] cartridge = "claude"` (or `"dandelion"`), or set `steward.enabled = false`. |
+| `the steward has no cartridge to fire on` | The same row when the steward's cartridge could not even be built: none is configured, or `[roles.steward]` names one that is not. | The rest of the row says which; `sc cartridge --list` shows what is configured. |
 
 ## The demo (`make demo`)
 

@@ -1,0 +1,2 @@
+structured: result does not match schema (impl_report): 1 violation(s)
+  - at '/demo/steps': minItems: got 0, want 1

@@ -154,8 +154,11 @@ func TestProviders_Policy(t *testing.T) {
 		allowedProviders(Providers, builtinDrivers, cartridge.ToolReadExec, available))
 	assert.Equal(t, []string{"claude", "claude-work", "claude-animus", "claude-deepseek", "claude-ollama", "agy", "kimi", "grok", "codex", "codex-animus", "cursor", "junie", "hermes", "kilo"},
 		allowedProviders(Providers, builtinDrivers, cartridge.ToolReadWrite, available))
+	assert.Equal(t, []string{"claude", "claude-work", "claude-animus"},
+		allowedProviders(Providers, builtinDrivers, cartridge.ToolBrowse, available))
 	for policy, want := range map[cartridge.ToolPolicy]string{
 		cartridge.ToolReadOnly:  "agy,kimi,grok,codex,codex-animus,cursor,junie,hermes,kilo",
+		cartridge.ToolBrowse:    "claude-deepseek,claude-ollama,agy,kimi,grok,codex,codex-animus,cursor,junie,hermes,kilo",
 		cartridge.ToolReadExec:  "agy,cursor,junie",
 		cartridge.ToolReadWrite: "",
 	} {
@@ -167,6 +170,11 @@ func TestProviders_Policy(t *testing.T) {
 			want := p.Driver == DriverClaude ||
 				(policy == cartridge.ToolReadExec && (p.Driver == DriverCodex || p.Driver == DriverKimi || p.Driver == DriverGrok || p.Driver == DriverHermes || p.Driver == DriverKilo)) ||
 				(policy == cartridge.ToolReadWrite && p.Driver != DriverNone)
+			if policy == cartridge.ToolBrowse {
+				// Not every Claude Code account: only the three that run
+				// Anthropic models, which read screenshots.
+				want = p.ID == "claude" || p.ID == "claude-work" || p.ID == "claude-animus"
+			}
 			assert.Equal(t, want, p.allows(policy), "%s %s", p.ID, policy)
 		}
 	}

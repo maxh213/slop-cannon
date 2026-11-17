@@ -842,7 +842,7 @@ func budgetFinishing(ds []Demand) []Demand {
 			continue
 		}
 		switch {
-		case d.Kind == DemandReview, d.Kind == DemandArbitrate:
+		case d.Kind == DemandReview, d.Kind == DemandVisual, d.Kind == DemandArbitrate:
 			kept = append(kept, d)
 		case d.Kind == DemandImplement && d.FiringTask() == events.TaskResolveConflict:
 			kept = append(kept, d)

@@ -11,6 +11,7 @@ Every command, flag, and example of the `sc` binary, in the words of
 
 - [sc](#sc) — Fire LLM agents at a repository
 - [sc ammo](#sc-ammo) — Set how many agents run at once (minimum 3, default 10)
+- [sc audit](#sc-audit) — Run one UX audit of the running app and report it, filing nothing
 - [sc cartridge](#sc-cartridge) — Add, remove, list, or switch the LLM CLI subscriptions
 - [sc completion](#sc-completion) — Print a shell completion script (bash, zsh, or fish)
 - [sc config](#sc-config) — Show, locate, or edit the configuration files
@@ -18,6 +19,7 @@ Every command, flag, and example of the `sc` binary, in the words of
 - [sc config path](#sc-config-path) — Print the global and repo config file paths
 - [sc config show](#sc-config-show) — Print the merged configuration with the source of every value
 - [sc dash](#sc-dash) — Serve a read-only browser dashboard for a run
+- [sc demo](#sc-demo) — Serve the app for a person to look at: the default branch, or one bead's worktree
 - [sc doctor](#sc-doctor) — Check that git, bd, dolt, gh, the cartridge CLIs and the repository are ready
 - [sc logs](#sc-logs) — Tail the log of a run, an agent, or a bead
 - [sc resume](#sc-resume) — Continue the most recent run of a repository
@@ -99,10 +101,12 @@ sc safety off
 ### See also
 
 - [sc ammo](#sc-ammo) — Set how many agents run at once (minimum 3, default 10)
+- [sc audit](#sc-audit) — Run one UX audit of the running app and report it, filing nothing
 - [sc cartridge](#sc-cartridge) — Add, remove, list, or switch the LLM CLI subscriptions
 - [sc completion](#sc-completion) — Print a shell completion script (bash, zsh, or fish)
 - [sc config](#sc-config) — Show, locate, or edit the configuration files
 - [sc dash](#sc-dash) — Serve a read-only browser dashboard for a run
+- [sc demo](#sc-demo) — Serve the app for a person to look at: the default branch, or one bead's worktree
 - [sc doctor](#sc-doctor) — Check that git, bd, dolt, gh, the cartridge CLIs and the repository are ready
 - [sc logs](#sc-logs) — Tail the log of a run, an agent, or a bead
 - [sc resume](#sc-resume) — Continue the most recent run of a repository
@@ -152,6 +156,70 @@ sc ammo
 
 ```
   -h, --help   help for ammo
+```
+
+### Options inherited from parent commands
+
+```
+      --global      read and write the global config only, not the repo config
+      --json        print machine-readable JSON instead of text
+      --no-color    disable colour output (also honours NO_COLOR)
+      --repo PATH   target repository PATH (default ".")
+  -v, --verbose     enable debug logging
+```
+
+### See also
+
+- [sc](#sc) — Fire LLM agents at a repository
+
+## sc audit
+
+Run one UX audit of the running app and report it, filing nothing
+
+### Synopsis
+
+Run one audit by the UX steward and report what it found, without acting on
+any of it.
+
+sc makes a throwaway copy of the default branch (the remote's tip, after a
+fetch, when the repository has a remote), starts the app from it with
+steward.serve_command, and fires the steward at the running app with a
+browser. The steward walks the journeys in the steward.flows files at every
+steward.viewports size, and sc checks its report the way a run does: every
+screenshot it names must exist, every viewport must have one, and its beads
+must pass the checks a product owner's plan gets. The app is stopped and
+the copy removed afterwards, whatever happened.
+
+Nothing is filed: the beads the steward proposes are printed, not created.
+The report and the screenshots are kept under the repository's state
+directory, in audits/<timestamp>/ (audit.json, audit.md and shots/).
+
+PATH may be the repository root or any directory inside it; without it the
+--repo directory (the current one by default) is used. The steward does not
+have to be enabled: steward.serve_command and at least one steward.flows
+file are enough. The steward's cartridge is the [roles.steward] one, else
+the active one, and it must be one sc can hand a browser to.
+
+The exit status is 0 when an audit was produced and 1 otherwise.
+
+### Usage
+
+```
+sc audit [PATH] [flags]
+```
+
+### Examples
+
+```
+sc audit
+sc audit ./my-project
+sc audit --json
+```
+
+### Options
+
+```
+  -h, --help   help for audit
 ```
 
 ### Options inherited from parent commands
@@ -551,6 +619,66 @@ sc dash --dandelion --dandelion-refresh 15m
 
 - [sc](#sc) — Fire LLM agents at a repository
 
+## sc demo
+
+Serve the app for a person to look at: the default branch, or one bead's worktree
+
+### Synopsis
+
+Serve the repository's app for a person to look at, the way sc serves it
+for the UX steward: steward.serve_command is run with "sh -c" in the copy
+being served, with SC_UX_PORT, SC_UX_BASE_URL, SC_UX_ID and SC_UX_KIND=demo
+added to your environment. sc waits until steward.ready_path answers 2xx,
+prints the base URL, and keeps the app running until you interrupt it.
+
+Without a bead id it serves the default branch: a throwaway copy of its tip
+(the remote's tip when the repository has a remote, after a fetch), made
+outside the repository and removed afterwards. With a bead id it serves
+that bead's worktree from the most recent run, when the worktree is still
+there, and the default branch otherwise.
+
+With a bead id it also prints, after the base URL, the steps of the visual
+demo in force for that bead: the latest one its engineer gave, read from
+the bead's comments.
+
+It needs only steward.serve_command; the steward does not have to be
+enabled. If the app does not answer within steward.serve_timeout, sc stops
+it, prints the end of what it printed and exits 1.
+
+### Usage
+
+```
+sc demo [BEAD-ID] [flags]
+```
+
+### Examples
+
+```
+sc demo
+sc demo sc-1a2b
+sc demo --repo ./my-project --json
+```
+
+### Options
+
+```
+  -h, --help   help for demo
+```
+
+### Options inherited from parent commands
+
+```
+      --global      read and write the global config only, not the repo config
+      --json        print machine-readable JSON instead of text
+      --no-color    disable colour output (also honours NO_COLOR)
+      --repo PATH   target repository PATH (default ".")
+  -v, --verbose     enable debug logging
+```
+
+### See also
+
+- [sc](#sc) — Fire LLM agents at a repository
+
 ## sc doctor
 
 Check that git, bd, dolt, gh, the cartridge CLIs and the repository are ready
@@ -569,6 +697,10 @@ Check that everything a run needs is installed and configured:
              gates and external PR review)
   cartridge  every configured cartridge CLI is on PATH (failure when the
              active one is missing)
+  steward    only while steward.enabled is true: the serve command is set,
+             the flows and principles files can be read, the browser server
+             and the Chromium it needs are installed, and the steward's
+             cartridge can be given a browser
   repo       --repo is a git repository with a clean working tree (warning)
   .gitignore ignores .env, so an agent cannot commit a credential (warning)
   .beads     present (warning: it is initialised on the first run)

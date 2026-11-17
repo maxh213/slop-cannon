@@ -21,7 +21,8 @@ var (
 var _ agents.ToolPolicyEnforcer = (*Adapter)(nil)
 
 // ToolPolicyEnforcement declares only the noninteractive read_write mapping.
-// Plan mode remains a candidate until its native write refusal is verified.
+// Plan mode remains a candidate until its native write refusal is verified,
+// and browse is refused: agy is given no browser.
 func (a *Adapter) ToolPolicyEnforcement(p cartridge.ToolPolicy) (agents.Enforcement, error) {
 	if !p.Valid() {
 		return agents.Enforcement{}, fmt.Errorf("%w: tool policy %q", domain.ErrUnknownValue, string(p))
@@ -35,6 +36,8 @@ func (a *Adapter) ToolPolicyEnforcement(p cartridge.ToolPolicy) (agents.Enforcem
 		return base, nil
 	case cartridge.ToolReadOnly:
 		return agents.Enforcement{}, ErrReadOnlyUnverified
+	case cartridge.ToolBrowse:
+		return agents.Enforcement{}, cartridge.RefuseBrowse(Name)
 	default:
 		return agents.Enforcement{}, ErrReadExecUnsupported
 	}

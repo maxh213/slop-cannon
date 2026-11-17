@@ -36,12 +36,14 @@ func pxRequest(role domain.Role, lens domain.Lens, task events.Task) prompt.Requ
 // be pasted onto a prompt and is recognised as already present afterwards.
 func TestRealContractsAreAppended(t *testing.T) {
 	roles := map[domain.MessageType]prompt.Request{
-		domain.MessagePlan:        pxRequest(domain.RolePO, "", events.TaskPlan),
-		domain.MessageArbitration: pxRequest(domain.RolePO, "", events.TaskArbitrate),
-		domain.MessageEscalation:  pxRequest(domain.RolePO, "", events.TaskEscalate),
-		domain.MessageImplReport:  pxRequest(domain.RoleEngineer, "", events.TaskImplement),
-		domain.MessageResponse:    pxRequest(domain.RoleEngineer, "", events.TaskAddressFeedback),
-		domain.MessageVerdict:     pxRequest(domain.RoleTester, domain.LensQA, events.TaskReview),
+		domain.MessagePlan:         pxRequest(domain.RolePO, "", events.TaskPlan),
+		domain.MessageArbitration:  pxRequest(domain.RolePO, "", events.TaskArbitrate),
+		domain.MessageEscalation:   pxRequest(domain.RolePO, "", events.TaskEscalate),
+		domain.MessageUXAudit:      pxRequest(domain.RoleSteward, "", events.TaskAudit),
+		domain.MessageUXPlanReview: pxRequest(domain.RoleSteward, "", events.TaskUXPlanReview),
+		domain.MessageImplReport:   pxRequest(domain.RoleEngineer, "", events.TaskImplement),
+		domain.MessageResponse:     pxRequest(domain.RoleEngineer, "", events.TaskAddressFeedback),
+		domain.MessageVerdict:      pxRequest(domain.RoleTester, domain.LensQA, events.TaskReview),
 	}
 	require.Len(t, roles, len(domain.MessageTypes()))
 

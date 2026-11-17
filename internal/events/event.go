@@ -34,6 +34,10 @@ const (
 	KindPlanProduced Kind = "plan_produced"
 	// KindPlanReviewed is a [PlanReviewed] event.
 	KindPlanReviewed Kind = "plan_reviewed"
+	// KindUXAuditFinished is a [UXAuditFinished] event.
+	KindUXAuditFinished Kind = "ux_audit_finished"
+	// KindUXPlanReviewed is a [UXPlanReviewed] event.
+	KindUXPlanReviewed Kind = "ux_plan_reviewed"
 	// KindBeadCreated is a [BeadCreated] event.
 	KindBeadCreated Kind = "bead_created"
 	// KindBeadUpdated is a [BeadUpdated] event.
@@ -247,6 +251,16 @@ const (
 	TaskEscalate Task = "escalate"
 	// TaskReviewPR is a tester reviewing an external pull request (D-11).
 	TaskReviewPR Task = "review_pr"
+	// TaskAudit is the UX steward walking the running product's flows in a
+	// browser and reporting what is overloaded.
+	TaskAudit Task = "audit"
+	// TaskUXPlanReview is the UX steward reviewing a product-owner plan
+	// before its beads are created. It is not TaskPlanReview, which is the
+	// product owner's own reconciliation of parallel plan candidates.
+	TaskUXPlanReview Task = "ux_plan_review"
+	// TaskVisualReview is the UX steward following a bead's visual demo in a
+	// browser.
+	TaskVisualReview Task = "visual_review"
 )
 
 // String returns the canonical name.

@@ -175,12 +175,22 @@ func (f *SecretFilter) Patterns() []string {
 // excludes "certs/server.pem" and "id_*" excludes ".ssh/id_ed25519".
 func (f *SecretFilter) Match(p string) (pattern string, excluded bool) {
 	f = f.resolve()
+	return MatchPathGlobs(f.patterns, p)
+}
+
+// MatchPathGlobs is the `exclude` matcher on its own: whether p — a
+// repository-relative path, with "/" separators and an optional trailing
+// "/" for a directory — matches one of patterns, and which. A pattern is
+// tried against the whole relative path and against every segment of it,
+// so "*.pem" matches "certs/server.pem" and "web" matches "web/index.html".
+// `steward.ui_paths` is matched with it too.
+func MatchPathGlobs(patterns []string, p string) (pattern string, matched bool) {
 	clean := strings.Trim(strings.TrimSpace(path.Clean("/"+strings.TrimSpace(p))), "/")
 	if clean == "" || clean == "." {
 		return "", false
 	}
 	segments := strings.Split(clean, "/")
-	for _, pat := range f.patterns {
+	for _, pat := range patterns {
 		if ok, _ := path.Match(pat, clean); ok {
 			return pat, true
 		}

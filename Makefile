@@ -67,6 +67,10 @@ CARTRIDGE ?= mock
 cartridge-conformance: ## Run conformance (CARTRIDGE=mock|claude|cursor|agy|codex|kimi|grok|junie|hermes|kilo|dandelion; real CLIs need logins)
 	CARTRIDGE=$(CARTRIDGE) go test -count=1 -race -run '^TestConformance$$' -v ./internal/cartridge/conformance/
 
+.PHONY: steward-canary
+steward-canary: ## One real UX audit of testdata/ux-fixture by the steward on Claude (needs a login; exit 2 = skipped; SC_STEWARD_CANARY_MODEL picks the model)
+	@scripts/canary/steward-canary.sh
+
 clean: ## Remove build output and caches produced by this Makefile
 	rm -rf $(BIN_DIR) dist coverage.out
 

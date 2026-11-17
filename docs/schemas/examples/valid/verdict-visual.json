@@ -1,0 +1,17 @@
+{
+  "lens": "visual",
+  "round": 1,
+  "outcome": "changes",
+  "summary": "The demo leads to the change, but on a phone the new menu wraps the action row onto a second line.",
+  "items": [
+    {
+      "id": "visual-r1-1",
+      "severity": "major",
+      "title": "Reply actions wrap to two rows at 390x844",
+      "detail": "Step 1 at 390x844: Copy, Listen, Branch from here, Rewrite and More do not fit one row, so More drops to a second line (targets_and_touch).",
+      "suggestion": "Move Branch from here into More on narrow screens.",
+      "status": "open"
+    }
+  ],
+  "screenshots": ["01-chat-reply-1280x800.png", "01-chat-reply-390x844.png"]
+}

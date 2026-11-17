@@ -1,0 +1,12 @@
+{
+  "outcome": "revise",
+  "items": [
+    {
+      "bead": "reply-translate",
+      "action": "revise",
+      "issue": "too_many_buttons",
+      "detail": "A fifteenth link under every chat reply.",
+      "instruction": "Put Translate in the More menu under the reply."
+    }
+  ]
+}

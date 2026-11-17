@@ -1,0 +1,13 @@
+{
+  "commit": "3f2c9a1",
+  "summary": "Walked the settings journey at both viewports. Nothing is overloaded.",
+  "screens": [],
+  "findings": [],
+  "beads": [],
+  "rules": [
+    {
+      "surface": "Settings",
+      "rule": "One primary action. A new setting is a field in the form, not a button."
+    }
+  ]
+}

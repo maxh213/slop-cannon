@@ -79,6 +79,29 @@ const (
 	tsWrapConfig      = "the invalid configured argument is named before a session starts; correct or remove that argument"
 )
 
+// tsWrapBrowser is for the browser settings of a browse firing
+// (cartridge.Browser). sc assembles every one of them: it picks the port the
+// origin names and the directories under the run directory, and the two
+// that come from configuration, the server command and the viewports, are
+// checked when the configuration is loaded, where the user is told in the
+// configuration's own words.
+const tsWrapBrowser = "the browser settings of a browse firing are assembled by sc from a port and directories it chose and from configuration it has already validated; reaching this is a bug in sc"
+
+// tsWrapAudit is for one of the rules sc checks a UX steward's audit
+// against. The firing is retried with the line quoted back to the steward,
+// and an audit is rejected only when every attempt breaks a rule; a user
+// then reads the rules inside the documented `the UX steward's audit was
+// rejected and nothing was filed` warning (or `sc audit`'s `no audit was
+// produced`), whose rows say what to do.
+const tsWrapAudit = "a rule sc checks the steward's audit against: the firing is retried with this line quoted back, and a user reads it only inside the documented `the UX steward's audit was rejected and nothing was filed` warning or `no audit was produced`"
+
+// tsWrapUXPlanReview is for one of the rules sc checks a UX steward's plan
+// review against. The firing is retried with the line quoted back to the
+// steward, and the review fails only when every attempt breaks a rule; a
+// user then reads the rules inside the documented `the UX steward could not
+// review the plan, so it was not applied` warning.
+const tsWrapUXPlanReview = "a rule sc checks the steward's plan review against: the firing is retried with this line quoted back, and a user reads it only inside the documented `the UX steward could not review the plan, so it was not applied` warning"
+
 // tsWrappedExempt is one entry per message of tsWrappedPackages that
 // docs/troubleshooting.md deliberately does not document, keyed by the text
 // the code builds (with "…" wherever a verb interpolates something that is
@@ -544,6 +567,91 @@ var tsWrappedExempt = map[string]string{
 	"…: … wants …": tsWrapDetail,
 	"…: … was raised as a rules violation and cannot be moved to category …": tsWrapDetail,
 	"…: … was stopped before its session started":                            tsWrapDetail,
+
+	// The browser of a browse firing (cartridge.Browser, RunSpec.Browser) and
+	// the file that hands it to Claude Code.
+	"cartridge: browser settings have no server command":                                                         tsWrapBrowser,
+	"cartridge: browser settings have no screenshot directory":                                                   tsWrapBrowser,
+	"cartridge: browser screenshot directory … is not absolute":                                                  tsWrapBrowser,
+	"cartridge: browser settings have no config directory":                                                       tsWrapBrowser,
+	"cartridge: browser config directory … is not absolute":                                                      tsWrapBrowser,
+	"cartridge: browser config directory … is inside the screenshot directory …, which the browser may write to": tsWrapBrowser,
+	"cartridge: browser settings have no viewport":                                                               tsWrapBrowser,
+	"cartridge: browser …":                                                                                       "hands on the viewport error under it, which has its own row (`is not WIDTHxHEIGHT`)",
+	"cartridge: browser origin … is not http://127.0.0.1:<port>":                                                 tsWrapBrowser,
+	"cartridge: browser origin … has no valid port":                                                              tsWrapBrowser,
+	"cartridge: run spec tool policy … has no browser settings":                                                  tsWrapBrowser,
+	"cartridge: run spec tool policy … never has web search or fetch tools":                                      tsWrapBrowser,
+	"cartridge: run spec has browser settings, which tool policy … cannot use":                                   tsWrapBrowser,
+	"claude: creating …: …":                                                                                      tsWrapStep,
+	"claude: creating the browser MCP config: …":                                                                 tsWrapStep,
+	"claude: writing the browser MCP config: …":                                                                  tsWrapStep,
+	"claude: installing the browser MCP config: …":                                                               tsWrapStep,
+	"claude: encoding the browser MCP config: …":                                                                 tsWrapStep,
+
+	// A throwaway copy of the default branch (gitx.AddDetachedWorktree) and
+	// a served copy of the app (orchestrator.AppServer). What a user reads
+	// from the second is the documented `the app did not come up` and the
+	// reason after it; these are the details behind that sentence.
+	"…: … is not absolute":                                                  tsWrapInvariant,
+	"…: refusing to remove …":                                               tsWrapInvariant,
+	"gitx: creating the worktree's directory: …":                            tsWrapStep,
+	"gitx: removing the worktree …: …":                                      tsWrapStep,
+	"… (git does not know it as a worktree, so it is left alone)":           tsWrapDetail,
+	"the app server is shut down: the run is stopping":                      "a copy of the app was asked for while the run was already stopping; the run's own stop is what a user reads",
+	"every port the system offered is already taken by another served copy": "sc asks the system for a free loopback port a few times over; the system handing back only ports sc already holds would be a bug in sc",
+	"unexpected listener address …":                                         tsWrapInvariant,
+	"exit status 0":                                                         "how a serve command that ended by itself ended; it is printed after the documented `the serve command exited before the app answered`",
+	"exit status …":                                                         "the same, for a command that failed",
+	"killed by a signal":                                                    "the same, for a command something else killed",
+	"stopped: …":                                                            "the same, for a command sc stopped while it waited; the wrapped cause says why",
+
+	// The UX steward's audit (agents.ValidateAudit, orchestrator.RunAudit
+	// and the run's audit loop). The rules a report is checked against are
+	// read by the steward first; a user reads them inside a documented
+	// warning, `the UX steward's audit was rejected and nothing was filed`,
+	// or after `sc audit`'s documented `no audit was produced`.
+	"two screens are called …; every screen needs its own id": tsWrapAudit,
+
+	// The UX steward's visual review.
+	"agents: visual review diff ladder is empty":                   tsWrapInvariant,
+	"…: nil response set":                                          tsWrapInvariant,
+	"…: no app server for …":                                       tsWrapInvariant,
+	"…: no directory for the visual review's screenshots":          tsWrapInvariant,
+	"orchestrator: making …: …":                                    tsWrapStep,
+	"two findings are called …; every finding needs its own id":    tsWrapAudit,
+	"finding … names screen …, which is not in screens":            tsWrapAudit,
+	"the audit proposes …, the limit is …: keep the most valuable": tsWrapAudit,
+	"bead … names finding …, which is not in findings":             tsWrapAudit,
+	"screenshot … is not a plain file name":                        tsWrapAudit,
+	"screenshot … is an empty file: take it again":                 tsWrapAudit,
+	"… (audit … of run …)":                                         tsWrapDetail,
+	// The bounds on a set of placement rules: an audit's (tsWrapAudit), or
+	// a stored set, read inside the documented `could not use the UX
+	// placement rules` warning.
+	"there are … placement rules, the limit is …: merge the rules about one surface":              tsWrapAudit,
+	"placement rule … has an empty surface or rule once control characters are removed":           tsWrapAudit,
+	"placement rule … is … characters with its surface, the limit is …: say it in fewer words":    tsWrapAudit,
+	"the placement rules come to … bytes, the limit is …: keep the set to what an engineer needs": tsWrapAudit,
+	"agents: filing the beads of audit … for run …: …":                                            tsWrapStep,
+	"… after …: …":          "decorates the documented `the audit did not finish in time (steward.audit_timeout)` with the limit and the session's own error",
+	"steward.flows: …":      tsWrapStep,
+	"steward.principles: …": tsWrapStep,
+	"rules: …":              tsWrapStep,
+	"vibes: …":              tsWrapStep,
+	"installing the read-only bd shim in …: …": tsWrapStep,
+
+	// The UX steward's plan review (agents.ValidateUXPlanReview and the
+	// product owner's revision request, which sc assembles).
+	"item … names bead …, which is not a key of the plan: copy the key exactly":                                 tsWrapUXPlanReview,
+	"the outcome is revise but no item is a revise item: approve, or mark the item that blocks its bead revise": tsWrapUXPlanReview,
+	"the outcome is approve but … … revise: the outcome is revise when any item is":                             tsWrapUXPlanReview,
+	"the outcome … is neither approve nor revise":                                                               tsWrapUXPlanReview,
+	"…: the UX steward reviews autopilot plans only":                                                            tsWrapInvariant,
+	"…: a revision answers the UX steward's review, and this plan is not reviewed":                              tsWrapInvariant,
+	"…: revision … (they count from 1)":                                                                         tsWrapInvariant,
+	"…: a revision needs the plan it revises":                                                                   tsWrapInvariant,
+	"…: a revision needs the steward's objections":                                                              tsWrapInvariant,
 }
 
 // tsWrappedUndocumented returns every message the wrapped packages build

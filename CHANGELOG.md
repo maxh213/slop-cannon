@@ -17,6 +17,36 @@ next version's entry.
 
 ### Added
 
+- The UX steward, a fourth agent role (`steward`) that uses the running app
+  in a browser, off by default: a `[steward]` table in the config turns it
+  on. In autopilot it audits the app on its own cadence and files a few beads
+  that reduce overload (`sc:role:steward`, `sc_audit`), and reviews every
+  product-owner plan before its beads exist, with a binding veto that fails
+  closed. In every mode a bead whose change touches `steward.ui_paths` needs
+  a demo from the engineer and the steward's `visual` approval. Each audit
+  keeps a short list of placement rules the other roles are given. It never
+  removes a capability. See [docs/ux-steward.md](docs/ux-steward.md).
+- The `browse` tool policy: read-only plus one browser (the pinned
+  `@playwright/mcp@0.0.84` server) held to the served app's origin, with a
+  closed list of browser tools. Only Claude Code serves it (directly, or
+  through Dandelion's `claude`, `claude-work` and `claude-animus` accounts);
+  every other cartridge refuses it.
+- `sc demo [BEAD-ID]` serves the app with `steward.serve_command` for a
+  person to look at, and prints a bead's demo steps.
+- `sc audit [PATH]` runs one UX audit and reports the screens, findings and
+  proposed beads (`--json` too), filing nothing.
+- `sc doctor` checks the steward when it is on: the serve command, the flows
+  and principles files, the browser command, the browser server's Chromium
+  (with the command that installs it) and the steward's cartridge.
+- New event kinds `ux_audit_finished` and `ux_plan_reviewed`; new message
+  types `ux_audit` and `ux_plan_review`; optional `demo` on `impl_report`
+  and `response`, and optional `screenshots` and the `visual` lens on
+  `verdict`. `sc dash` and `sc watch` binaries built before this cannot
+  decode the `steward` role and must be rebuilt.
+- `make steward-canary`: one real audit of `testdata/ux-fixture` on Claude,
+  checked against six conditions; it needs a login and skips with exit 2
+  when `claude`, `npx` or the browser server's Chromium is missing.
+
 - The `dandelion` cartridge knows the `claude-animus` account: Claude Code with
   `CLAUDE_CONFIG_DIR` = `DANDELION_CLAUDE_ANIMUS_CONFIG_DIR`, else
   `~/.claude-animus`, launched and policed exactly like `claude-work`.

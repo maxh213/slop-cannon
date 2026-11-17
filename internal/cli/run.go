@@ -633,6 +633,16 @@ func fireCannon(cmd *cobra.Command, gopts GlobalOptions, rc *config.RunConfig) e
 		}
 	}
 
+	// The UX steward looks at the app in a browser. A run whose enabled
+	// steward could never do that (a cartridge that cannot be handed a
+	// browser, a flows file that is gone) is refused here, before anything
+	// is built or locked, with the same numbered fix list as every other
+	// startup failure. The [steward] table is effective configuration, so a
+	// resume is checked against what the files say now.
+	if err := stewardPreflight(rc.Effective); err != nil {
+		return StartupFailure(cmd.Context(), stderr, rc.Run.RepoPath, err)
+	}
+
 	// P9-04: refuse a repository another sc is firing at before anything is
 	// built, and hand the same policy to the run so Start re-applies it.
 	// --force is the only way past a live lock, or past one written on
@@ -1205,6 +1215,46 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		Host: run, Statuses: statusMap, Logger: logger,
 	})
 
+	// The UX steward's placement rules: read afresh for every firing that
+	// carries them, so a set an audit replaces mid-run reaches the next one.
+	// With the steward off there is no reader and no prompt gains a
+	// section (S8).
+	var (
+		placement      *orchestrator.PlacementRuleReader
+		placementRules func() []domain.UXRule
+	)
+	if rc.Effective.Steward.Enabled {
+		placement = orchestrator.NewPlacementRuleReader(
+			orchestrator.PlacementRulesPath(config.StateDir(rc.Run.RepoPath)), set.Filter,
+			func(msg string, err error) { run.Warn(orchestrator.SourceSteward, msg, err) })
+		placementRules = placement.Rules
+	}
+
+	// The UX steward: one server for the copies of the app the run serves,
+	// so steward.max_servers bounds the audits and the visual reviews
+	// together, and the visual review of user-facing beads, in every run
+	// mode. With the steward off none of it exists and the run is wired as
+	// it was (S8).
+	var (
+		apps   *orchestrator.AppServer
+		visual *orchestrator.VisualReview
+	)
+	if st := rc.Effective.Steward; st.Enabled {
+		apps = orchestrator.NewAppServer(orchestrator.ServeOptions{
+			Command: st.ServeCommand, ReadyPath: st.ReadyPath, Timeout: st.ServeTimeout.Duration(),
+			MaxServers: st.MaxServers, Filter: set.Filter, Logger: logger,
+		})
+		// No app outlives the run that started it, however the run ends.
+		c.stop = append(c.stop, apps.StopAll)
+		if st.VisualReview {
+			visual = &orchestrator.VisualReview{
+				UIPaths: st.UIPaths, Flows: st.Flows, Principles: st.Principles,
+				Viewports: st.Viewports, BrowserCommand: st.BrowserCommand,
+				Timeout: st.VisualTimeout.Duration(), Serving: apps,
+			}
+		}
+	}
+
 	cond, err := orchestrator.NewConductor(orchestrator.ConductorOptions{
 		Run:       run,
 		Beads:     client,
@@ -1215,16 +1265,17 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		// P9-05: the conductor produces the only diff an agent's prompt
 		// renders, so the run's filter — the built-in patterns plus the
 		// configured `exclude` list — goes with it.
-		Filter:       set.Filter,
-		Repo:         scan,
-		Brief:        rc.Run.Brief,
-		Rules:        rules,
-		Vibes:        vibes,
-		CheckCommand: scan.CheckCommand,
-		Model:        rc.Cartridge.Model,
-		Timeout:      limits.AgentTimeout.Duration(),
-		Interval:     runConductorInterval,
-		Logger:       logger,
+		Filter:         set.Filter,
+		Repo:           scan,
+		Brief:          rc.Run.Brief,
+		Rules:          rules,
+		Vibes:          vibes,
+		PlacementRules: placementRules,
+		CheckCommand:   scan.CheckCommand,
+		Model:          rc.Cartridge.Model,
+		Timeout:        limits.AgentTimeout.Duration(),
+		Interval:       runConductorInterval,
+		Logger:         logger,
 		// P9-06: a resume replays bd's comments without re-running any
 		// role check, so the gate reads the thread before the loop does.
 		// Without this the gate's memory is empty on `sc run --resume` and
@@ -1259,6 +1310,7 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		Limits:     limits,
 		// P1-14: D-09's re-review threshold comes from the configuration.
 		ReReviewThreshold: cfg.ReReviewThreshold,
+		Visual:            visual,
 	})
 	if err != nil {
 		return nil, err
@@ -1315,11 +1367,28 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 			return nil, err
 		}
 	}
+	// The UX steward reviews every autopilot plan before its beads are
+	// created, through the supervisor and inside the planning round. With
+	// the steward off, plan_review off or in brief mode there is no runner,
+	// and planning and its prompt are what they were (S8).
+	var (
+		uxReview       orchestrator.UXPlanReviewRunner
+		uxReviewPoster orchestrator.AuditPoster
+	)
+	if st := rc.Effective.Steward; st.Enabled && st.PlanReview && rc.Run.Mode == domain.RunModeAutopilot {
+		uxReview = orchestrator.SupervisorUXPlanReviewRunner(sup, func(u cartridge.Usage) {
+			c.spend.Record(u)
+			budget.Record(u)
+		})
+		uxReviewPoster = client
+	}
 	planner, err := orchestrator.NewPlanner(orchestrator.PlannerOptions{
-		Config:       rc,
-		PlannerCount: cfg.POPlanners,
-		Reviewer:     planReviewer,
-		ShimOptions:  runShimOptions,
+		Config:         rc,
+		PlannerCount:   cfg.POPlanners,
+		Reviewer:       planReviewer,
+		UXReview:       uxReview,
+		UXReviewPoster: uxReviewPoster,
+		ShimOptions:    runShimOptions,
 		// The planning firing bypasses the scheduler's firing planner, so
 		// it is metered here or nowhere (P9-17).
 		Runner:  c.spend.meterPlan(budget.MeterPlanRunner(orchestrator.SupervisorPlanRunner(sup))),
@@ -1333,6 +1402,7 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		Filter:         set.Filter,
 		Rules:          rules,
 		Vibes:          vibes,
+		PlacementRules: placementRules,
 		Logger:         logger,
 		SettleInterval: runSettleInterval,
 		Status: func() orchestrator.SchedulerStatus {
@@ -1365,18 +1435,49 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 	c.stop = append(c.stop, c.settleq.close)
 	c.pub.watch(c.settleq.push)
 
+	// The UX steward's audit loop shares the run's app server with the
+	// visual reviews, which the feedback loop raises and VisualRouter
+	// serves. With the steward off neither exists (S8).
+	sources := []orchestrator.WorkSource{planner, orchestrator.ExceptHeld(deliverer, feedback), deliverer}
+	fire := orchestrator.VisualRouter(feedback, orchestrator.PlanRouter(planner, sup))
+	var (
+		auditor *orchestrator.Auditor
+		servers int
+	)
+	if st := rc.Effective.Steward; st.Enabled {
+		servers = st.MaxServers
+		auditor, err = orchestrator.NewAuditor(orchestrator.AuditorOptions{
+			Config: rc,
+			Runner: orchestrator.SupervisorAuditRunner(sup, func(u cartridge.Usage) {
+				c.spend.Record(u)
+				budget.Record(u)
+			}),
+			Applier: client, Poster: client, Beads: cond.BeadSource(),
+			Serving: apps, Copier: orchestrator.GitAuditCopier(repo),
+			Filter: set.Filter, Rules: rules, Vibes: vibes,
+			ShimOptions: runShimOptions, Logger: logger,
+		})
+		if err != nil {
+			return nil, err
+		}
+		auditor.Attach(run)
+		sources = append(sources, auditor)
+		fire = orchestrator.AuditRouter(auditor, fire)
+	}
+
 	sched = orchestrator.NewScheduler(orchestrator.SchedulerOptions{
 		Allocation: rc.Allocation,
 		Planning:   cfg.POPlanners,
 		// The feedback loop is offered nothing on a bead the deliverer
 		// holds for a conflict round (P6-66).
-		Work:                budget.Work(prReviewSources(reviewer, planner, orchestrator.ExceptHeld(deliverer, feedback), deliverer)),
-		Fire:                orchestrator.PlanRouter(planner, sup),
+		Work:                budget.Work(prReviewSources(reviewer, sources...)),
+		Fire:                fire,
 		Claims:              client,
 		Stop:                budget.Stop(planner),
 		Tick:                runTickInterval,
 		Park:                states,
 		SuppressAgentEvents: true,
+		Servers:             servers,
 	})
 
 	poller, err := orchestrator.NewGatePoller(orchestrator.GatePollerOptions{
@@ -1402,7 +1503,11 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 	// P9-06's counters ride with them, so `sc status` can say how much the
 	// rules gate refused and how many beads it is still holding.
 	c.vitals = func() orchestrator.RunVitals {
-		return orchestrator.Vitals(run.Now(), planner, poller, foreign).WithRules(gate)
+		v := orchestrator.Vitals(run.Now(), planner, poller, foreign).WithRules(gate).WithPlacementRules(placement)
+		if auditor != nil {
+			v = v.WithSteward(auditor)
+		}
+		return v.WithPlanReviews(planner)
 	}
 	run.UseVitals(c.vitals)
 

@@ -23,6 +23,11 @@ const (
 	// ToolReadOnly lets the model read files and search; no shell, no writes.
 	// Used by the planning PO.
 	ToolReadOnly ToolPolicy = "read_only"
+	// ToolBrowse is ToolReadOnly plus a browser that can visit one origin:
+	// the copy of the target's app sc is serving for the firing
+	// (RunSpec.Browser). No commands, no file writes, no web search or
+	// fetch. Used by the UX steward when it looks at the running product.
+	ToolBrowse ToolPolicy = "browse"
 	// ToolReadExec adds running commands (tests, builds) but still no file
 	// writes. Used by testers.
 	ToolReadExec ToolPolicy = "read_exec"
@@ -30,7 +35,7 @@ const (
 	ToolReadWrite ToolPolicy = "read_write"
 )
 
-var toolPolicies = []ToolPolicy{ToolReadOnly, ToolReadExec, ToolReadWrite}
+var toolPolicies = []ToolPolicy{ToolReadOnly, ToolBrowse, ToolReadExec, ToolReadWrite}
 
 // ToolPolicies returns every valid policy from least to most permissive.
 func ToolPolicies() []ToolPolicy { return append([]ToolPolicy(nil), toolPolicies...) }
@@ -77,6 +82,10 @@ func (p ToolPolicy) AllowsExec() bool { return p == ToolReadExec || p == ToolRea
 // AllowsWrite reports whether the policy permits editing files.
 func (p ToolPolicy) AllowsWrite() bool { return p == ToolReadWrite }
 
+// AllowsBrowser reports whether the policy gives the model a browser. Only
+// ToolBrowse does; it is not a step on the way to read_exec or read_write.
+func (p ToolPolicy) AllowsBrowser() bool { return p == ToolBrowse }
+
 // MarshalText implements encoding.TextMarshaler; the zero value marshals as
 // the empty string, anything else must be valid.
 func (p ToolPolicy) MarshalText() ([]byte, error) {
@@ -116,7 +125,7 @@ const (
 	LabelRun = "run"
 	// LabelAgent is the agent id.
 	LabelAgent = "agent"
-	// LabelRole is the agent role: po, engineer, tester.
+	// LabelRole is the agent role: po, engineer, tester, steward.
 	LabelRole = "role"
 	// LabelLens is the tester lens: ux, qa, test (testers only).
 	LabelLens = "lens"
@@ -219,10 +228,16 @@ type RunSpec struct {
 	InheritEnv []string `json:"inherit_env,omitempty"`
 	// Labels tag the firing for the mock and for logs; see LabelsFor.
 	Labels Labels `json:"labels,omitempty"`
+	// Browser is the browser a ToolBrowse firing is given. It is required
+	// under that policy and refused under any other, so a firing can never
+	// be handed settings its adapter then ignores.
+	Browser *Browser `json:"browser,omitempty"`
 }
 
 // Validate reports the first problem with the spec: an empty prompt, a
-// missing or relative workdir, an invalid tool policy, or negative limits.
+// missing or relative workdir, an invalid tool policy, negative limits, or
+// browser settings that do not fit the policy (ToolBrowse needs valid ones
+// and never has web tools; no other policy takes any).
 func (s RunSpec) Validate() error {
 	switch {
 	case strings.TrimSpace(s.Prompt) == "":
@@ -239,6 +254,15 @@ func (s RunSpec) Validate() error {
 		return fmt.Errorf("cartridge: run spec max turns %d is negative", s.MaxTurns)
 	case s.Timeout < 0:
 		return fmt.Errorf("cartridge: run spec timeout %v is negative", s.Timeout)
+	case s.ToolPolicy.AllowsBrowser() && s.Browser == nil:
+		return fmt.Errorf("cartridge: run spec tool policy %s has no browser settings", s.ToolPolicy)
+	case s.ToolPolicy.AllowsBrowser() && s.Web:
+		return fmt.Errorf("cartridge: run spec tool policy %s never has web search or fetch tools", s.ToolPolicy)
+	case !s.ToolPolicy.AllowsBrowser() && s.Browser != nil:
+		return fmt.Errorf("cartridge: run spec has browser settings, which tool policy %s cannot use", s.ToolPolicy)
+	}
+	if s.Browser != nil {
+		return s.Browser.Validate()
 	}
 	return nil
 }

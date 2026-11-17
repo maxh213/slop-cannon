@@ -28,7 +28,9 @@ type Section struct {
 type Request struct {
 	// Role selects the base template and how the agent is addressed.
 	Role domain.Role
-	// Lens is required for testers and must be empty for anybody else.
+	// Lens is required for testers, one of [domain.Lenses]. The UX steward
+	// carries [domain.LensVisual] on a visual review and no lens otherwise;
+	// anybody else has none.
 	Lens domain.Lens
 	// Task is the job the agent was fired for (events.TaskImplement,
 	// events.TaskReview …). It names the prompt and is echoed to the agent.
@@ -160,9 +162,18 @@ func basePrompt(req Request) (string, error) {
 		return "", err
 	}
 	if req.Role == domain.RoleTester {
-		if !req.Lens.Valid() {
+		if !req.Lens.Tester() {
 			return "", fmt.Errorf("%w: a tester prompt needs a lens (one of %s)", domain.ErrUnknownValue, joinLenses())
 		}
+		lens, err := LensTemplate(req.Lens)
+		if err != nil {
+			return "", err
+		}
+		return role + "\n\n" + lens, nil
+	}
+	if req.Role == domain.RoleSteward && req.Lens == domain.LensVisual {
+		// The steward's visual review of a user-facing change: its own
+		// principles, then what the visual lens adds to them.
 		lens, err := LensTemplate(req.Lens)
 		if err != nil {
 			return "", err
@@ -233,7 +244,7 @@ func title(req Request) string {
 	if name == "" {
 		name = strings.ToUpper(req.Role.String()[:1]) + req.Role.String()[1:]
 	}
-	if req.Role == domain.RoleTester && req.Lens != "" {
+	if (req.Role == domain.RoleTester || req.Role == domain.RoleSteward) && req.Lens != "" {
 		name += " (" + req.Lens.String() + ")"
 	}
 	if req.Task != "" {
@@ -247,6 +258,7 @@ var roleTitles = map[domain.Role]string{
 	domain.RolePO:       "Product owner",
 	domain.RoleEngineer: "Engineer",
 	domain.RoleTester:   "Tester",
+	domain.RoleSteward:  "UX steward",
 }
 
 // policyLines explain each tool policy in the agent's own terms. The
@@ -254,6 +266,9 @@ var roleTitles = map[domain.Role]string{
 var policyLines = map[cartridge.ToolPolicy]string{
 	cartridge.ToolReadOnly: "read_only — you may read and search files. You must not edit, create or delete anything, " +
 		"and the tools you have will refuse if you try.",
+	cartridge.ToolBrowse: "browse — you may read and search files, and you have a browser that can open the app being served for you " +
+		"and nothing else. You must not edit, create or delete anything in the repository, and you cannot run commands; " +
+		"the tools you have will refuse if you try.",
 	cartridge.ToolReadExec: "read_exec — you may read files and run commands (tests, builds, linters). " +
 		"You must not edit, create or delete files; the tools you have will refuse if you try.",
 	cartridge.ToolReadWrite: "read_write — you may read files, run commands and edit files inside your working directory. " +

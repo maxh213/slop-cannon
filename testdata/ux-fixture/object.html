@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task tracker · Workspace</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><a href="index.html">Workspace</a></header>
+<main>
+<p class="crumb">Tables</p>
+<h1>Task tracker <span class="tag">Table</span></h1>
+<p class="version">v1 of 1</p>
+<p class="made-in"><a href="chat.html">Made in "Make me a spreadsheet for tracking tasks"</a></p>
+
+<div class="toolbar" aria-label="Table actions">
+<button type="button" class="primary">Continue</button>
+<button type="button" class="primary">Preview</button>
+<button type="button">Source</button>
+<button type="button">Copy</button>
+<button type="button">Download CSV</button>
+<button type="button">Edit</button>
+<button type="button">Rename</button>
+<button type="button" class="danger">Delete</button>
+</div>
+
+<div class="notice">
+<p>Anyone in your team who is signed in and has this link can view it. They cannot change it.</p>
+<button type="button" class="primary">Share</button>
+</div>
+
+<div class="history" aria-label="Version history">
+<span>v1</span><span>16 Nov 2026, 14:43 UTC</span><span>Current</span>
+</div>
+
+<div class="filter">
+<label>Filter <input type="search" name="filter"></label>
+<button type="button">Copy for Sheets</button>
+</div>
+<p class="count">Showing 3 of 3 rows</p>
+
+<table>
+<thead><tr><th>Task</th><th>Status</th><th>Priority</th><th>Owner</th><th>Due date</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Add your first task</td><td>Not started</td><td>High</td><td></td><td></td><td></td></tr>
+<tr><td>Add your second task</td><td>In progress</td><td>Medium</td><td></td><td></td><td></td></tr>
+<tr><td>Add your third task</td><td>Done</td><td>Low</td><td></td><td></td><td></td></tr>
+</tbody>
+</table>
+
+<p role="status" id="status"></p>
+</main>
+<script>
+// The fixture has no server behind it: an action only says that it ran.
+document.querySelectorAll('main button').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.getElementById('status').textContent = 'Done: ' + b.textContent;
+  });
+});
+</script>
+</body>
+</html>
