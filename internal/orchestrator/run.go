@@ -3361,8 +3361,10 @@ func (c *Conductor) deliverJob(ctx context.Context, job deliveryJob) error {
 	// it (P8-30). Only the feedback loop holds those, so a run without one
 	// still delivers, with the body's "not recorded" lines.
 	var (
-		report   *domain.ImplReport
-		verdicts []domain.Verdict
+		report     *domain.ImplReport
+		verdicts   []domain.Verdict
+		userFacing bool
+		demo       *domain.Demo
 	)
 	if feedback != nil {
 		if th, ok := feedback.Thread(b.ID); ok {
@@ -3370,6 +3372,7 @@ func (c *Conductor) deliverJob(ctx context.Context, job deliveryJob) error {
 				round = th.Round
 			}
 			report, verdicts = th.Report, th.Verdicts
+			userFacing, demo = th.UserFacing, th.Demo
 		}
 	}
 	c.mu.Lock()
@@ -3380,7 +3383,9 @@ func (c *Conductor) deliverJob(ctx context.Context, job deliveryJob) error {
 	// mutates the same repository (D-10's rebase, fast-forward and push,
 	// or a `gh pr create` against the same branch).
 	c.deliver.Lock()
-	out, err := delivery.Deliver(ctx, DeliveryRequest{Bead: b, Round: round, Report: report, Verdicts: verdicts})
+	out, err := delivery.Deliver(ctx, DeliveryRequest{
+		Bead: b, Round: round, Report: report, Verdicts: verdicts, UserFacing: userFacing, Demo: demo,
+	})
 	c.deliver.Unlock()
 	if out == nil {
 		// A refused request: the bead is not deliverable, or the run has no

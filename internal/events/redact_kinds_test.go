@@ -88,10 +88,12 @@ var redactKeeps = map[string]string{
 	// ruling against the verdict item they answer — so rewriting one would
 	// break the graph or orphan the reply rather than hide anything: they are
 	// short identifiers, not prose, and the prose beside them is rewritten.
-	"plan_produced.Plan.Beads[].Key":        "the plan's own key, which its Deps refer to",
-	"plan_produced.Plan.Beads[].Deps[]":     "an edge of the plan graph, matched against those keys",
-	"plan_produced.Plan.Beads[].Timeout":    "a Go duration Plan.Validate has parsed, not prose",
-	"verdict_received.Verdict.Items[].ID":   "the feedback item id responses and rulings answer",
+	"plan_produced.Plan.Beads[].Key":      "the plan's own key, which its Deps refer to",
+	"plan_produced.Plan.Beads[].Deps[]":   "an edge of the plan graph, matched against those keys",
+	"plan_produced.Plan.Beads[].Timeout":  "a Go duration Plan.Validate has parsed, not prose",
+	"verdict_received.Verdict.Items[].ID": "the feedback item id responses and rulings answer",
+	"verdict_received.Verdict.Screenshots[]": "a screenshot file name the UX steward's visual verdict names, which sc " +
+		"checked is a plain file name it saved in the review's shots directory",
 	"response_received.Responses[].ItemID":  "the verdict item this response answers",
 	"arbitration_received.Rulings[].ItemID": "the verdict item this ruling settles",
 	"plan_reviewed.Candidate":               "the namespaced candidate key this decision classifies",

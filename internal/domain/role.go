@@ -52,7 +52,7 @@ func (r *Role) UnmarshalText(b []byte) error {
 // work is reviewed by one tester per lens.
 type Lens string
 
-// The three reviewer lenses.
+// The three reviewer lenses, and the UX steward's visual one.
 const (
 	// LensUX reviews behaviour, usability, CLI/UI ergonomics and error messages.
 	LensUX Lens = "ux"
@@ -61,12 +61,36 @@ const (
 	LensQA Lens = "qa"
 	// LensTest reviews test coverage and quality and may propose test code.
 	LensTest Lens = "test"
+	// LensVisual is the UX steward following a user-facing change's visual
+	// demo in the running app. It is never a tester's lens: sc adds it to
+	// the review of a bead whose diff touches steward.ui_paths, and the
+	// steward, not a tester, gives its verdict.
+	LensVisual Lens = "visual"
 )
 
-var lensEnum = enum[Lens]{kind: "lens", values: []Lens{LensUX, LensQA, LensTest}}
+var lensEnum = enum[Lens]{kind: "lens", values: []Lens{LensUX, LensQA, LensTest, LensVisual}}
 
-// Lenses returns every valid Lens in declaration order.
-func Lenses() []Lens { return lensEnum.all() }
+// testerLenses are the lenses a tester can be given, in declaration order.
+var testerLenses = []Lens{LensUX, LensQA, LensTest}
+
+// Lenses returns the lenses a tester can be given, in declaration order:
+// ux, qa and test. It is what sizes the D-05 review width and what a
+// bead's testers are picked from, so it never includes [LensVisual].
+func Lenses() []Lens { return append([]Lens(nil), testerLenses...) }
+
+// AllLenses returns every valid Lens in declaration order: the tester
+// lenses, then [LensVisual].
+func AllLenses() []Lens { return lensEnum.all() }
+
+// Tester reports whether a tester may be given l: one of [Lenses].
+func (l Lens) Tester() bool {
+	for _, t := range testerLenses {
+		if t == l {
+			return true
+		}
+	}
+	return false
+}
 
 // ParseLens parses a lens name leniently; see ParseRole for the rules.
 func ParseLens(s string) (Lens, error) { return lensEnum.parse(s) }

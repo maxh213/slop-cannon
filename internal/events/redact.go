@@ -212,6 +212,10 @@ func RedactMessage(msg any, f TextFunc) any {
 		return redactResponse(v, f)
 	case []domain.Response:
 		return redactSlice(v, func(r domain.Response) domain.Response { return redactResponse(r, f) })
+	case domain.ResponseSet:
+		v.Responses = redactSlice(v.Responses, func(r domain.Response) domain.Response { return redactResponse(r, f) })
+		v.Demo = redactDemo(v.Demo, f)
+		return v
 	case domain.Arbitration:
 		return redactArbitration(v, f)
 	case []domain.Arbitration:
@@ -307,7 +311,21 @@ func redactReport(r domain.ImplReport, f TextFunc) domain.ImplReport {
 	r.Summary, r.HowToVerify = f(r.Summary), f(r.HowToVerify)
 	r.FilesChanged = redactSlice(r.FilesChanged, f)
 	r.Risks, r.Questions = redactSlice(r.Risks, f), redactSlice(r.Questions, f)
+	r.Demo = redactDemo(r.Demo, f)
 	return r
+}
+
+// redactDemo rewrites a visual demo's steps and notes, on a copy: the
+// engineer wrote every word of it, the paths to open included.
+func redactDemo(d *domain.Demo, f TextFunc) *domain.Demo {
+	if d == nil {
+		return nil
+	}
+	out := domain.Demo{Notes: f(d.Notes)}
+	out.Steps = redactSlice(d.Steps, func(s domain.DemoStep) domain.DemoStep {
+		return domain.DemoStep{Open: f(s.Open), Do: f(s.Do), LookFor: f(s.LookFor)}
+	})
+	return &out
 }
 
 // redactSlice returns a new slice with fn applied to every element, or nil

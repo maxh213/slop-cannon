@@ -112,6 +112,12 @@ type PRRequest struct {
 	Verdicts []domain.Verdict
 	// Rounds is the number of review rounds the bead went through.
 	Rounds int
+	// UserFacing is set for a bead the UX steward reviewed visually: the
+	// body then gains a "Visual demo" section with Demo's steps and the
+	// command that serves the bead's worktree.
+	UserFacing bool
+	// Demo is the visual demo in force for a user-facing bead, or nil.
+	Demo *domain.Demo
 	// Base overrides the branch the pull request targets; empty means the
 	// repository's default branch.
 	Base string
@@ -530,8 +536,9 @@ func capTitle(title string) string {
 
 // PRBody renders the pull request description in Markdown: a machine
 // readable marker comment, the bead section (id, title, run, branches),
-// the implementation report, one row per tester verdict, the number of
-// review rounds, and the [PRMarker] trailer.
+// the implementation report, the visual demo of a user-facing bead, one
+// row per tester verdict, the number of review rounds, and the [PRMarker]
+// trailer.
 func PRBody(req PRRequest, branch, base string) string {
 	bead := req.Bead
 	var b strings.Builder
@@ -571,6 +578,17 @@ func PRBody(req PRRequest, branch, base string) string {
 		}
 		writeList(&b, "Risks", r.Risks, false)
 		writeList(&b, "Open questions", r.Questions, false)
+	}
+
+	if req.UserFacing {
+		b.WriteString("\n## Visual demo\n\n")
+		if steps := req.Demo.Markdown(); steps != "" {
+			b.WriteString(steps)
+			b.WriteString("\n")
+		} else {
+			b.WriteString("_No demo steps were recorded._\n")
+		}
+		fmt.Fprintf(&b, "\nRun `sc demo %s` to see it.\n", bead.ID)
 	}
 
 	b.WriteString("\n## Review\n\n")

@@ -81,6 +81,42 @@ func (m Message) Responses() ([]domain.Response, bool) {
 	return v, ok
 }
 
+// Demo returns the visual demo the message carries: an implementation
+// report's, or the one an engineer added to its answers (a `response`
+// message whose block has a `demo` beside its `responses`). It is nil for
+// any other message and for one that gives no step.
+func (m Message) Demo() *domain.Demo {
+	switch v := m.Payload.(type) {
+	case domain.ImplReport:
+		if !v.Demo.Empty() {
+			return v.Demo
+		}
+	case []domain.Response:
+		var block struct {
+			Demo *domain.Demo `json:"demo"`
+		}
+		if len(m.Raw) > 0 && json.Unmarshal(m.Raw, &block) == nil && !block.Demo.Empty() {
+			return block.Demo
+		}
+	}
+	return nil
+}
+
+// LatestDemo is the demo in force on a bead: the latest non-empty one in
+// its thread, reading msgs in order; nil when the thread has none.
+func LatestDemo(msgs []Message) *domain.Demo {
+	var out *domain.Demo
+	for _, m := range msgs {
+		if m.Err != nil {
+			continue
+		}
+		if d := m.Demo(); d != nil {
+			out = d
+		}
+	}
+	return out
+}
+
 // Arbitration returns the payload of an arbitration message.
 func (m Message) Arbitration() (domain.Arbitration, bool) {
 	v, ok := m.Payload.(domain.Arbitration)
@@ -171,6 +207,17 @@ func normalisePayload(msg any) (domain.MessageType, any, error) {
 		return domain.MessageResponse, *v, nil
 	case domain.Response:
 		return domain.MessageResponse, []domain.Response{v}, nil
+	case domain.ResponseSet:
+		if v.Demo.Empty() {
+			// The shape every run wrote before demos existed.
+			return domain.MessageResponse, v.Responses, nil
+		}
+		return domain.MessageResponse, v, nil
+	case *domain.ResponseSet:
+		if v == nil {
+			return "", nil, fmt.Errorf("%w: nil response set", ErrUnsupportedPayload)
+		}
+		return normalisePayload(*v)
 	case domain.Arbitration:
 		return domain.MessageArbitration, v, nil
 	case *domain.Arbitration:
@@ -217,6 +264,10 @@ func EncodeBlock(t domain.MessageType, payload any) (json.RawMessage, error) {
 	var raw []byte
 	if t == domain.MessageResponse {
 		list, ok := payload.([]domain.Response)
+		var demo *domain.Demo
+		if set, isSet := payload.(domain.ResponseSet); isSet {
+			list, demo, ok = set.Responses, set.Demo, true
+		}
 		if !ok {
 			return nil, fmt.Errorf("%w: response message wants []domain.Response, got %T", ErrUnsupportedPayload, payload)
 		}
@@ -226,7 +277,8 @@ func EncodeBlock(t domain.MessageType, payload any) (json.RawMessage, error) {
 		data, err := json.Marshal(struct {
 			Type      domain.MessageType `json:"type"`
 			Responses []domain.Response  `json:"responses"`
-		}{t, list})
+			Demo      *domain.Demo       `json:"demo,omitempty"`
+		}{t, list, demo})
 		if err != nil {
 			return nil, fmt.Errorf("beads: encoding %s message: %w", t, err)
 		}
@@ -296,6 +348,12 @@ func Headline(t domain.MessageType, payload any) string {
 		}
 		if n := len(v.Items); n > 0 {
 			s += fmt.Sprintf(", %d item%s", n, plural(n))
+		}
+		return s
+	case domain.ResponseSet:
+		s := Headline(t, v.Responses)
+		if !v.Demo.Empty() {
+			s += fmt.Sprintf(", with a %d-step visual demo", len(v.Demo.Steps))
 		}
 		return s
 	case []domain.Response:

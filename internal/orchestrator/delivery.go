@@ -388,6 +388,11 @@ type DeliveryRequest struct {
 	Report *domain.ImplReport
 	// Verdicts are the testers' final verdicts, for the pull request body.
 	Verdicts []domain.Verdict
+	// UserFacing and Demo are the UX steward's visual review of the bead:
+	// set for a bead whose change set touches steward.ui_paths, and the
+	// demo in force then, for the pull request body's "Visual demo".
+	UserFacing bool
+	Demo       *domain.Demo
 	// Base overrides the branch the pull request targets (safety on);
 	// empty means the repository's default branch. The safety-off path
 	// always merges into the default branch.
@@ -801,6 +806,9 @@ func (d *Deliverer) deliverPR(ctx context.Context, req DeliveryRequest, out *Del
 		Verdicts: d.filter.Verdicts(req.Verdicts),
 		Rounds:   out.Round,
 		Base:     req.Base,
+		// The visual demo is the engineer's prose too, masked like the rest.
+		UserFacing: req.UserFacing,
+		Demo:       d.filter.Report(&domain.ImplReport{Demo: req.Demo}).Demo,
 		// D-31: an existing pull request is reused only when it is the
 		// run's own.
 		RunStarted: d.started,

@@ -462,7 +462,7 @@ func TestRoleAndLensTemplates(t *testing.T) {
 		assert.NotEmpty(t, body)
 		assert.False(t, strings.HasSuffix(body, "\n"), "templates are trimmed")
 	}
-	for _, l := range domain.Lenses() {
+	for _, l := range domain.AllLenses() {
 		body, err := LensTemplate(l)
 		require.NoError(t, err)
 		assert.NotEmpty(t, body)
@@ -474,5 +474,5 @@ func TestRoleAndLensTemplates(t *testing.T) {
 
 	entries, err := os.ReadDir("templates")
 	require.NoError(t, err)
-	assert.Len(t, entries, len(domain.Roles())+len(domain.Lenses()))
+	assert.Len(t, entries, len(domain.Roles())+len(domain.AllLenses()))
 }

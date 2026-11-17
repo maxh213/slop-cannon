@@ -1,0 +1,10 @@
+{
+  "responses": [
+    { "item_id": "visual-r1-1", "action": "fixed", "rationale": "Added the demo steps below." }
+  ],
+  "demo": {
+    "steps": [
+      { "open": "/settings", "do": "Change the display name and press Save.", "look_for": "A Saved notice under the button and the new name in the header." }
+    ]
+  }
+}

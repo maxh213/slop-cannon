@@ -611,7 +611,14 @@ var tsWrappedExempt = map[string]string{
 	// read by the steward first; a user reads them inside a documented
 	// warning, `the UX steward's audit was rejected and nothing was filed`,
 	// or after `sc audit`'s documented `no audit was produced`.
-	"two screens are called …; every screen needs its own id":      tsWrapAudit,
+	"two screens are called …; every screen needs its own id": tsWrapAudit,
+
+	// The UX steward's visual review.
+	"agents: visual review diff ladder is empty":                   tsWrapInvariant,
+	"…: nil response set":                                          tsWrapInvariant,
+	"…: no app server for …":                                       tsWrapInvariant,
+	"…: no directory for the visual review's screenshots":          tsWrapInvariant,
+	"orchestrator: making …: …":                                    tsWrapStep,
 	"two findings are called …; every finding needs its own id":    tsWrapAudit,
 	"finding … names screen …, which is not in screens":            tsWrapAudit,
 	"the audit proposes …, the limit is …: keep the most valuable": tsWrapAudit,

@@ -169,7 +169,7 @@ func TestSchemaEnumsMatchTheDomain(t *testing.T) {
 
 	assert.Equal(t, stringsOf(domain.PlannableBeadTypes()), schemaEnum(t, plan, append(planBead, "type")...))
 	assert.Equal(t, stringsOf(domain.Sizes()), schemaEnum(t, plan, append(planBead, "size")...))
-	assert.Equal(t, stringsOf(domain.Lenses()), schemaEnum(t, verdict, "properties", "lens"))
+	assert.Equal(t, stringsOf(domain.AllLenses()), schemaEnum(t, verdict, "properties", "lens"))
 	assert.Equal(t, stringsOf(domain.VerdictOutcomes()), schemaEnum(t, verdict, "properties", "outcome"))
 	assert.Equal(t, stringsOf(domain.Severities()), schemaEnum(t, verdict, append(item, "severity")...))
 	assert.Equal(t, stringsOf(domain.ItemStatuses()), schemaEnum(t, verdict, append(item, "status")...))

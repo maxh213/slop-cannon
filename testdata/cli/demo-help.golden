@@ -10,6 +10,10 @@ outside the repository and removed afterwards. With a bead id it serves
 that bead's worktree from the most recent run, when the worktree is still
 there, and the default branch otherwise.
 
+With a bead id it also prints, after the base URL, the steps of the visual
+demo in force for that bead: the latest one its engineer gave, read from
+the bead's comments.
+
 It needs only steward.serve_command; the steward does not have to be
 enabled. If the app does not answer within steward.serve_timeout, sc stops
 it, prints the end of what it printed and exits 1.

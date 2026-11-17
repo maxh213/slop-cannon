@@ -113,11 +113,23 @@ func SchemaJSON(t domain.MessageType) ([]byte, error) {
 // to every feedback item it was given. The messages are a list, but the
 // output contract is one JSON object, so the list is carried in a
 // `responses` field — the same shape beads.EncodeBlock writes into a bead
-// comment.
-type ResponseSet struct {
-	// Responses holds one answer per feedback item, in the order the items
-	// were presented.
-	Responses []domain.Response `json:"responses"`
+// comment. An engineer whose change is user-facing may add the visual demo
+// as it stands after its round ([domain.ResponseSet.Demo]); decoding the
+// message still yields the list, and [ResponseDemo] reads the demo.
+type ResponseSet = domain.ResponseSet
+
+// ResponseDemo returns the visual demo a `response` message carries, or nil
+// when it has none (or raw is not one). raw is the validated result block
+// or the JSON of a bead comment; the list itself is what [DecodeJSON]
+// returns.
+func ResponseDemo(raw json.RawMessage) *domain.Demo {
+	var v struct {
+		Demo *domain.Demo `json:"demo"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &v) != nil || v.Demo.Empty() {
+		return nil
+	}
+	return v.Demo
 }
 
 // ValidateJSON checks raw against t's schema. It returns nil on success and

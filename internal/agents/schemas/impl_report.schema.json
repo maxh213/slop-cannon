@@ -41,6 +41,46 @@
       "type": "string",
       "description": "The git sha of the commit this report describes.",
       "pattern": "^[0-9a-fA-F]{7,40}$"
+    },
+    "demo": {
+      "type": "object",
+      "description": "Only when your change is visible to users: how to see it in the app sc serves for the demo environment, step by step. Leave it out otherwise.",
+      "required": ["steps"],
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "type": "array",
+          "description": "The steps to follow in order, 1 to 12 of them; show the screen before and after any menu is opened.",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": ["open", "look_for"],
+            "additionalProperties": false,
+            "properties": {
+              "open": {
+                "type": "string",
+                "description": "The page to open, relative to the app's base URL, for example \"/settings\".",
+                "pattern": "^/([^/].*)?$"
+              },
+              "do": {
+                "type": "string",
+                "description": "What to do on that page, if anything: the control to press, the text to type.",
+                "minLength": 1
+              },
+              "look_for": {
+                "type": "string",
+                "description": "What the viewer should see when the step is done.",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "notes": {
+          "type": "string",
+          "description": "Anything else the viewer needs, such as the demo account to sign in with or the seeded data the steps use."
+        }
+      }
     }
   }
 }

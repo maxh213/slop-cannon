@@ -1230,6 +1230,31 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		placementRules = placement.Rules
 	}
 
+	// The UX steward: one server for the copies of the app the run serves,
+	// so steward.max_servers bounds the audits and the visual reviews
+	// together, and the visual review of user-facing beads, in every run
+	// mode. With the steward off none of it exists and the run is wired as
+	// it was (S8).
+	var (
+		apps   *orchestrator.AppServer
+		visual *orchestrator.VisualReview
+	)
+	if st := rc.Effective.Steward; st.Enabled {
+		apps = orchestrator.NewAppServer(orchestrator.ServeOptions{
+			Command: st.ServeCommand, ReadyPath: st.ReadyPath, Timeout: st.ServeTimeout.Duration(),
+			MaxServers: st.MaxServers, Filter: set.Filter, Logger: logger,
+		})
+		// No app outlives the run that started it, however the run ends.
+		c.stop = append(c.stop, apps.StopAll)
+		if st.VisualReview {
+			visual = &orchestrator.VisualReview{
+				UIPaths: st.UIPaths, Flows: st.Flows, Principles: st.Principles,
+				Viewports: st.Viewports, BrowserCommand: st.BrowserCommand,
+				Timeout: st.VisualTimeout.Duration(), Serving: apps,
+			}
+		}
+	}
+
 	cond, err := orchestrator.NewConductor(orchestrator.ConductorOptions{
 		Run:       run,
 		Beads:     client,
@@ -1285,6 +1310,7 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		Limits:     limits,
 		// P1-14: D-09's re-review threshold comes from the configuration.
 		ReReviewThreshold: cfg.ReReviewThreshold,
+		Visual:            visual,
 	})
 	if err != nil {
 		return nil, err
@@ -1405,19 +1431,17 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 	c.stop = append(c.stop, c.settleq.close)
 	c.pub.watch(c.settleq.push)
 
-	// The UX steward: one server for the copies of the app the run serves,
-	// so steward.max_servers bounds them together, and the audit loop. With
-	// the steward off none of it exists and the run is wired as it was (S8).
+	// The UX steward's audit loop shares the run's app server with the
+	// visual reviews, which the feedback loop raises and VisualRouter
+	// serves. With the steward off neither exists (S8).
 	sources := []orchestrator.WorkSource{planner, orchestrator.ExceptHeld(deliverer, feedback), deliverer}
-	fire := orchestrator.PlanRouter(planner, sup)
-	var auditor *orchestrator.Auditor
+	fire := orchestrator.VisualRouter(feedback, orchestrator.PlanRouter(planner, sup))
+	var (
+		auditor *orchestrator.Auditor
+		servers int
+	)
 	if st := rc.Effective.Steward; st.Enabled {
-		apps := orchestrator.NewAppServer(orchestrator.ServeOptions{
-			Command: st.ServeCommand, ReadyPath: st.ReadyPath, Timeout: st.ServeTimeout.Duration(),
-			MaxServers: st.MaxServers, Filter: set.Filter, Logger: logger,
-		})
-		// No app outlives the run that started it, however the run ends.
-		c.stop = append(c.stop, apps.StopAll)
+		servers = st.MaxServers
 		auditor, err = orchestrator.NewAuditor(orchestrator.AuditorOptions{
 			Config: rc,
 			Runner: orchestrator.SupervisorAuditRunner(sup, func(u cartridge.Usage) {
@@ -1449,6 +1473,7 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		Tick:                runTickInterval,
 		Park:                states,
 		SuppressAgentEvents: true,
+		Servers:             servers,
 	})
 
 	poller, err := orchestrator.NewGatePoller(orchestrator.GatePollerOptions{

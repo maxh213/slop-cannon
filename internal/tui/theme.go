@@ -269,11 +269,13 @@ var (
 	}
 )
 
-// lensColors keep the three tester lenses apart in the feedback view.
+// lensColors keep the three tester lenses apart in the feedback view; the
+// UX steward's visual lens takes the steward's colour.
 var lensColors = map[domain.Lens]Color{
-	domain.LensUX:   {TrueColor: "#56B4E9", ANSI256: "117", ANSI: "12"},
-	domain.LensQA:   {TrueColor: "#009E73", ANSI256: "36", ANSI: "2"},
-	domain.LensTest: {TrueColor: "#CC79A7", ANSI256: "176", ANSI: "13"},
+	domain.LensUX:     {TrueColor: "#56B4E9", ANSI256: "117", ANSI: "12"},
+	domain.LensQA:     {TrueColor: "#009E73", ANSI256: "36", ANSI: "2"},
+	domain.LensTest:   {TrueColor: "#CC79A7", ANSI256: "176", ANSI: "13"},
+	domain.LensVisual: {TrueColor: "#F0E442", ANSI256: "227", ANSI: "11"},
 }
 
 // UnknownGlyph marks a value the palette does not know, so an unexpected bd

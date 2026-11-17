@@ -252,7 +252,8 @@ func TestStewardPlacementRulesInPrompts(t *testing.T) {
 			})
 		}
 		sort.Strings(carriers)
-		assert.Equal(t, []string{"AuditRequest", "EngineerRequest", "PlanRequest", "TesterRequest", "UXPlanReviewRequest"}, carriers)
+		assert.Equal(t, []string{"AuditRequest", "EngineerRequest", "PlanRequest", "TesterRequest", "UXPlanReviewRequest",
+			"VisualRequest"}, carriers)
 	})
 
 	t.Run("engineers and testers: the ux lens only, no conflict round, read per firing", func(t *testing.T) {
@@ -401,6 +402,42 @@ func TestStewardPlacementRulesInPrompts(t *testing.T) {
 		p, err := agents.UXPlanReviewPrompt(reqs[1])
 		require.NoError(t, err)
 		assert.NotContains(t, p.Text, "Rule A", "the set replaced between two plans reached the next review")
+	})
+
+	t.Run("the steward's visual review, read per firing", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), UXDirName, PlacementRulesFileName)
+		reader := NewPlacementRuleReader(path, nil, nil)
+		sc := fbScenario("visual-placement")
+		fbSay(sc, "eng-sc-fb1-r1", svReport("grouped the reply actions", svDemo()))
+		svTestersApprove(sc)
+		item := fbItemAt("visual-r1-1", "a fifth action under the reply", "", domain.SeverityMajor, domain.ItemOpen)
+		svSay(sc, "steward-visual-sc-fb1-r1", fbChanges("against the rule", item))
+		fbSay(sc, "eng-sc-fb1-r2", fbResponses(domain.Response{ItemID: "visual-r1-1", Action: domain.ActionFixed, Rationale: "moved it"}))
+		resolved := item
+		resolved.Status = domain.ItemResolved
+		svSay(sc, "steward-visual-sc-fb1-r2", fbSettled("fine now", resolved))
+		rig := svSetup(t, sc, &svServer{}, "web/chat.html")
+		base := rig.Loop.opts.Context
+		rig.Loop.opts.Context = func(ctx context.Context, id domain.BeadID) (FeedbackBeadContext, error) {
+			bc, err := base(ctx, id)
+			bc.PlacementRules = reader.Rules()
+			return bc, err
+		}
+
+		store(t, path, setA)
+		require.Equal(t, 1, rig.step(t))
+		require.Equal(t, 4, rig.step(t))
+		first := rig.Prompt("steward-visual-sc-fb1-r1")
+		assert.Contains(t, fbSection(t, first, agents.PlacementRulesTitle), agents.PlacementRulesForVisual)
+		assert.Contains(t, first, "Rule A")
+
+		store(t, path, setB)
+		svSetDiff(rig, "head2", 0.05, "web/chat.html")
+		require.Equal(t, 1, rig.step(t))
+		require.Equal(t, 1, rig.step(t))
+		second := rig.Prompt("steward-visual-sc-fb1-r2")
+		assert.Contains(t, second, "Rule B", "the set replaced between two firings reached the next")
+		assert.NotContains(t, second, "Rule A")
 	})
 
 	t.Run("no section when the set is empty or the steward is off", func(t *testing.T) {

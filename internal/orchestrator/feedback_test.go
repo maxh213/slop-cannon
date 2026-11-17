@@ -178,6 +178,10 @@ type fbRig struct {
 	// Reverse fires each step's demands in the opposite order, which is
 	// what one tester finishing before another looks like to the loop.
 	Reverse bool
+	// Fire, when set, is what step fires every demand through instead of
+	// the supervisor directly: the UX steward's tests put [VisualRouter] in
+	// front of it, the way the run does.
+	Fire Firer
 
 	mu       sync.Mutex
 	diff     *gitx.Diff
@@ -346,12 +350,16 @@ func (r *fbRig) step(t *testing.T) int {
 			ds[i], ds[j] = ds[j], ds[i]
 		}
 	}
+	var firer Firer = r.Sup
+	if r.Fire != nil {
+		firer = r.Fire
+	}
 	for _, d := range ds {
 		agent := d.Agent
 		if agent == "" {
 			agent = mintAgentID(d, 1)
 		}
-		_, err := r.Sup.Fire(ctx, Firing{
+		_, err := firer.Fire(ctx, Firing{
 			Agent: domain.Agent{
 				ID: agent, Role: d.Role(), Lens: d.Lens, Bead: d.Bead,
 				State: domain.AgentStateRunning, StartedAt: fbEpoch,

@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"slop-cannon/internal/agents"
+	"slop-cannon/internal/beads"
 	"slop-cannon/internal/config"
 	"slop-cannon/internal/domain"
 	"slop-cannon/internal/gitx"
@@ -34,6 +35,10 @@ Without a bead id it serves the default branch: a throwaway copy of its tip
 outside the repository and removed afterwards. With a bead id it serves
 that bead's worktree from the most recent run, when the worktree is still
 there, and the default branch otherwise.
+
+With a bead id it also prints, after the base URL, the steps of the visual
+demo in force for that bead: the latest one its engineer gave, read from
+the bead's comments.
 
 It needs only steward.serve_command; the steward does not have to be
 enabled. If the app does not answer within steward.serve_timeout, sc stops
@@ -85,6 +90,15 @@ type DemoReport struct {
 	// Notes say anything the person should know about what is being
 	// served: a bead with no worktree left, a fetch that failed.
 	Notes []string `json:"notes,omitempty"`
+	// Demo is the visual demo in force for the bead, when one was asked
+	// for and its comments carry one.
+	Demo *domain.Demo `json:"demo,omitempty"`
+}
+
+// demoBeadMessages reads a bead's structured comments, for the demo in
+// force. It is a variable so a test can answer without bd.
+var demoBeadMessages = func(ctx context.Context, root string, bead domain.BeadID) ([]beads.Message, error) {
+	return beads.New(root, beads.Options{ReadOnly: true}).Messages(ctx, bead)
 }
 
 // demoServing builds what `sc demo` serves through. It is a variable so a
@@ -138,6 +152,23 @@ func runDemo(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	defer cleanup()
+	if bead != "" {
+		// The steps the engineer gave are what a person follows to see the
+		// change, the same ones the UX steward followed.
+		switch msgs, merr := demoBeadMessages(ctx, root, bead); {
+		case merr != nil:
+			report.Notes = append(report.Notes, fmt.Sprintf("could not read bead %s's comments for its demo steps: %v", bead, merr))
+		default:
+			if d := beads.LatestDemo(msgs); d != nil {
+				if masked, ok := filter.Message(domain.ImplReport{Demo: d}).(domain.ImplReport); ok {
+					d = masked.Demo
+				}
+				report.Demo = d
+			} else {
+				report.Notes = append(report.Notes, fmt.Sprintf("bead %s has no visual demo steps recorded", bead))
+			}
+		}
+	}
 	report.Dir = dir
 	for _, n := range report.Notes {
 		if _, err := fmt.Fprintln(stderr, "note: "+n); err != nil {
@@ -299,7 +330,14 @@ func writeDemoReport(w io.Writer, r DemoReport) error {
 	if r.Source == DemoSourceBead {
 		what = fmt.Sprintf("bead %s (its worktree in run %s)", r.Bead, r.Run)
 	}
-	_, err := fmt.Fprintf(w, "serving %s\n%s\n\npress Ctrl-C to stop\n", what, r.URL)
+	steps := ""
+	if r.Demo != nil {
+		steps = fmt.Sprintf("\ndemo steps for bead %s:\n\n%s\n", r.Bead, r.Demo.Markdown())
+		if r.Bead == "" {
+			steps = fmt.Sprintf("\ndemo steps:\n\n%s\n", r.Demo.Markdown())
+		}
+	}
+	_, err := fmt.Fprintf(w, "serving %s\n%s\n%s\npress Ctrl-C to stop\n", what, r.URL, steps)
 	return err
 }
 

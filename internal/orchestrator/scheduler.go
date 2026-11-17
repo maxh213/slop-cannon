@@ -143,19 +143,36 @@ const (
 	// left out of the two things the planning loop reads to decide when to
 	// plan again, [SchedulerStatus.Fired] and [SchedulerStatus.Quiet].
 	DemandAudit DemandKind = "audit"
+	// DemandVisual is the UX steward's visual review of a user-facing bead:
+	// following the engineer's demo in the app served from the bead's
+	// worktree. It is review work, ranked with [DemandReview], and it spends
+	// a tester slot (the steward has no pool of its own), so the D-05
+	// allocation and the review width are what they were. Unlike an audit it
+	// is not background work: it is part of the round a plan set in motion.
+	// It is the one kind not in the priority order of its own:
+	// [DemandKind.Priority] gives it the priority of a review.
+	DemandVisual DemandKind = "visual"
 )
 
+// demandKinds are the kinds in D-05 priority order, one per rank.
+// [DemandVisual] is not one of them: it shares [DemandReview]'s rank (see
+// [DemandKind.Priority]).
 var demandKinds = []DemandKind{DemandArbitrate, DemandReview, DemandImplement, DemandPlan, DemandAudit}
 
-// DemandKinds returns every kind in priority order.
-func DemandKinds() []DemandKind { return append([]DemandKind(nil), demandKinds...) }
+// allDemandKinds is every kind in priority order, [DemandVisual] beside
+// the review it ranks with.
+var allDemandKinds = []DemandKind{DemandArbitrate, DemandReview, DemandVisual, DemandImplement, DemandPlan, DemandAudit}
+
+// DemandKinds returns every kind in priority order, [DemandVisual] (which
+// shares a review's priority) right after [DemandReview].
+func DemandKinds() []DemandKind { return append([]DemandKind(nil), allDemandKinds...) }
 
 // String returns the kind's name.
 func (k DemandKind) String() string { return string(k) }
 
 // Valid reports whether k is one of the declared kinds.
 func (k DemandKind) Valid() bool {
-	for _, c := range demandKinds {
+	for _, c := range allDemandKinds {
 		if c == k {
 			return true
 		}
@@ -164,14 +181,18 @@ func (k DemandKind) Valid() bool {
 }
 
 // Priority is the D-05 rank, 0 being the first to be given a slot.
-// An unknown kind sorts last.
+// An unknown kind sorts last. A visual review is a review: it ranks with
+// [DemandReview].
 func (k DemandKind) Priority() int {
+	if k == DemandVisual {
+		k = DemandReview
+	}
 	for i, c := range demandKinds {
 		if c == k {
 			return i
 		}
 	}
-	return len(demandKinds)
+	return len(allDemandKinds)
 }
 
 // Role is the role that serves this kind of demand.
@@ -183,7 +204,7 @@ func (k DemandKind) Role() domain.Role {
 		return domain.RoleTester
 	case DemandImplement:
 		return domain.RoleEngineer
-	case DemandAudit:
+	case DemandAudit, DemandVisual:
 		return domain.RoleSteward
 	default:
 		return ""
@@ -219,6 +240,8 @@ func (k DemandKind) Task() events.Task {
 		return events.TaskPlan
 	case DemandAudit:
 		return events.TaskAudit
+	case DemandVisual:
+		return events.TaskVisualReview
 	default:
 		return events.Task(k)
 	}
@@ -256,7 +279,8 @@ type Demand struct {
 	// BeadTitle is that bead's title, for the events the scheduler
 	// publishes; optional.
 	BeadTitle string
-	// Lens is the tester's perspective; set for DemandReview only.
+	// Lens is the tester's perspective; set for DemandReview, and
+	// domain.LensVisual for DemandVisual.
 	Lens domain.Lens
 	// Round is the review round the work belongs to (D-08). It is part of
 	// the demand's identity, so a new round is new work.
@@ -676,6 +700,11 @@ type SchedulerOptions struct {
 	// is not bounded here: it has no bead to park and [Planner] has a
 	// give-up policy of its own (P6-19).
 	FailureLimit int
+	// Servers is `steward.max_servers`: how many demands that serve the
+	// app ([DemandVisual] and [DemandAudit]) may run at once, so a firing
+	// waiting for a served copy does not hold a tester slot while it waits. Zero or negative means no cap of the scheduler's own (the
+	// app server still bounds the copies).
+	Servers int
 	// Park takes the bead of a demand that ran out of firings down the D-07
 	// failed edge. Nil parks the demand anyway — it is never offered an
 	// agent again — but leaves the bead where it is, with the warning as
@@ -1056,13 +1085,14 @@ func taskRank(t events.Task) int {
 	}
 }
 
-// lensRanks is [domain.Lenses] as a lookup table, built once. domain.Lenses
+// lensRanks is [domain.AllLenses] as a lookup table, built once: the tester
+// lenses in their order, then the steward's visual lens. domain.AllLenses
 // returns a fresh slice on every call, and lensRank is asked on every
 // comparison between two review demands of one bead, so calling it there
 // allocated once per comparison — 311 allocations to order 300 demands
 // (P6-53).
 var lensRanks = func() map[domain.Lens]int {
-	all := domain.Lenses()
+	all := domain.AllLenses()
 	m := make(map[domain.Lens]int, len(all))
 	for i, l := range all {
 		m[l] = i
@@ -1070,8 +1100,8 @@ var lensRanks = func() map[domain.Lens]int {
 	return m
 }()
 
-// lensRank orders lenses the way domain.Lenses does; an unknown lens sorts
-// after every known one.
+// lensRank orders lenses the way domain.AllLenses does; an unknown lens
+// sorts after every known one.
 func lensRank(l domain.Lens) int {
 	if i, ok := lensRanks[l]; ok {
 		return i
@@ -1110,6 +1140,13 @@ func (s *Scheduler) reserve(d Demand) bool {
 	if d.Kind == DemandAudit && s.demandsOn(DemandAudit) > 0 {
 		// One audit at a time, whatever key the source offers it under: it
 		// serves the app, and two audits would be two copies of it.
+		return false
+	}
+	if (d.Kind == DemandVisual || d.Kind == DemandAudit) && s.opts.Servers > 0 &&
+		s.demandsOn(DemandVisual)+s.demandsOn(DemandAudit)+slots > s.opts.Servers {
+		// steward.max_servers: every visual review serves its own copy of
+		// the app and an audit one more, so neither takes a slot only to
+		// wait for a copy.
 		return false
 	}
 	if d.Kind == DemandReview && s.testersOn(d.Bead)+slots > s.caps.TestersPerBead() {
@@ -1241,6 +1278,10 @@ func mintAgentID(d Demand, attempt int) domain.AgentID {
 		// S1: "steward-audit-<n>". The audit loop names its own, because
 		// its numbering has to survive a resume; this is the fallback.
 		return domain.AgentID("steward-audit-" + strconv.Itoa(attempt))
+	case DemandVisual:
+		// S1: "steward-visual-<bead-id>-r<round>", and its pushback
+		// evaluation named the way a tester's is.
+		id = "steward-visual-" + string(d.Bead)
 	default:
 		id = string(d.Kind) + "-" + string(d.Bead)
 	}
@@ -1265,12 +1306,17 @@ func mintAgentID(d Demand, attempt int) domain.AgentID {
 // Only reviews are marked: an engineer's tasks are already distinct agents
 // by construction (a conflict round names its own agent, P6-06) and the
 // product owner's arbitration ids carry the item they rule on.
+//
+// The UX steward's visual review is marked the same way: both its firings
+// are fired for the one task it has (events.TaskVisualReview), so its
+// pushback evaluation names itself through the demand's own task, which the
+// feedback loop sets to events.TaskEvaluatePushback for exactly that firing.
 func reviewTaskSuffix(d Demand) string {
-	if d.Kind != DemandReview {
+	if d.Kind != DemandReview && d.Kind != DemandVisual {
 		return ""
 	}
 	switch task := d.FiringTask(); task {
-	case events.TaskReview, "":
+	case events.TaskReview, events.TaskVisualReview, "":
 		return ""
 	case events.TaskEvaluatePushback:
 		return "-pushback"

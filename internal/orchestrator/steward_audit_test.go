@@ -1039,7 +1039,9 @@ func TestStewardNeverExceedsAmmo(t *testing.T) {
 			schedPause(time.Millisecond)
 		}
 		assert.Zero(t, gate.PeakByRole(domain.RoleSteward), "reviews come first: an audit is the lowest priority there is")
-		assert.Equal(t, len(DemandKinds())-1, DemandAudit.Priority())
+		for _, k := range DemandKinds() {
+			assert.LessOrEqual(t, k.Priority(), DemandAudit.Priority(), "%s ranks above an audit", k)
+		}
 		gate.Open()
 	})
 }

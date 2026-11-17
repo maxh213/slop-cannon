@@ -50,6 +50,10 @@ const (
 	// product-owner plan.
 	PlacementRulesForUXPlanReview = "Hold every bead of the plan to these. A bead that puts a visible control where " +
 		"one of them says it does not go is a `breaks_placement_rule` item."
+	// PlacementRulesForVisual is the UX steward's own, following a
+	// user-facing change's demo.
+	PlacementRulesForVisual = "Hold the change to these. A visible control the change puts where one of them says " +
+		"it does not go is at least a `major` item."
 )
 
 // placementRulesOrigin follows the instruction in every variant of the

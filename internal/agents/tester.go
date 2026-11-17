@@ -192,7 +192,7 @@ func (r TesterRequest) Validate() error {
 	switch {
 	case !r.Mode.Valid():
 		return fmt.Errorf("%w: tester mode %q (want one of %s)", domain.ErrUnknownValue, string(r.Mode), joinTesterModes())
-	case !r.Lens.Valid():
+	case !r.Lens.Tester():
 		return fmt.Errorf("%w: tester lens %q (want one of %s)", domain.ErrUnknownValue, string(r.Lens), joinTesterLenses())
 	case r.Bead.Bead.ID == "":
 		return errors.New("agents: tester request has no bead")

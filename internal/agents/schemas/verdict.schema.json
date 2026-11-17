@@ -15,7 +15,7 @@
     "lens": {
       "type": "string",
       "description": "The perspective you reviewed from.",
-      "enum": ["ux", "qa", "test"]
+      "enum": ["ux", "qa", "test", "visual"]
     },
     "round": {
       "type": "integer",
@@ -35,6 +35,12 @@
       "type": "array",
       "description": "The individual findings. Required when the outcome is changes; may be empty on an approval.",
       "items": { "$ref": "#/$defs/feedback_item" }
+    },
+    "screenshots": {
+      "type": "array",
+      "description": "Only for a visual review in a browser: the file names of the screenshots you took, as you saved them. Leave it out otherwise.",
+      "items": { "type": "string", "minLength": 1, "pattern": "^[^/\\\\]+$" },
+      "uniqueItems": true
     }
   },
   "if": {

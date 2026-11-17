@@ -69,9 +69,12 @@ in this documentation and as test fixtures.
 | [plan-nothing-to-add.json](examples/valid/plan-nothing-to-add.json) | the empty plan autopilot uses to mean "nothing new this round" (D-18) |
 | [impl_report-full.json](examples/valid/impl_report-full.json) | every optional field, including `type` as stored in a bead comment |
 | [impl_report-minimal.json](examples/valid/impl_report-minimal.json) | the smallest legal report: a summary |
+| [impl_report-with-demo.json](examples/valid/impl_report-with-demo.json) | a user-facing change with the visual demo the UX steward follows |
 | [verdict-approve.json](examples/valid/verdict-approve.json) | an approval that still carries a settled nit |
 | [verdict-changes.json](examples/valid/verdict-changes.json) | a rules blocker plus a coverage item |
+| [verdict-visual.json](examples/valid/verdict-visual.json) | the UX steward's visual review, with the screenshots it took |
 | [response-mixed.json](examples/valid/response-mixed.json) | `fixed`, `pushback` and `wontfix` side by side |
+| [response-with-demo.json](examples/valid/response-with-demo.json) | an answer that supplies the demo steps the visual review asked for |
 | [arbitration-compromise.json](examples/valid/arbitration-compromise.json) | a compromise with the instruction that settles it |
 | [arbitration-uphold-tester.json](examples/valid/arbitration-uphold-tester.json) | a ruling with no instruction needed |
 | [escalation-approve-with-notes.json](examples/valid/escalation-approve-with-notes.json) | shipping with what is left recorded |
@@ -95,9 +98,12 @@ itself is reviewed and cannot silently become unreadable.
 | [plan-non-plannable-type.json](examples/invalid/plan-non-plannable-type.json) | `epic` is the run's own bead, not a plan item |
 | [impl_report-missing-summary.json](examples/invalid/impl_report-missing-summary.json) | no summary |
 | [impl_report-commit-not-a-sha.json](examples/invalid/impl_report-commit-not-a-sha.json) | `HEAD~1` is not a commit sha |
+| [impl_report-demo-without-steps.json](examples/invalid/impl_report-demo-without-steps.json) | a demo with nothing to follow |
+| [impl_report-demo-absolute-url.json](examples/invalid/impl_report-demo-absolute-url.json) | a demo step that opens another address instead of a path on the served app |
 | [verdict-changes-without-items.json](examples/invalid/verdict-changes-without-items.json) | changes requested with nothing to fix |
 | [verdict-rules-item-not-a-blocker.json](examples/invalid/verdict-rules-item-not-a-blocker.json) | a `rules` item filed as `minor` |
 | [verdict-unknown-outcome.json](examples/invalid/verdict-unknown-outcome.json) | `reject` is not an outcome |
+| [verdict-screenshot-with-a-path.json](examples/invalid/verdict-screenshot-with-a-path.json) | a screenshot named by a path rather than a file name |
 | [response-pushback-without-rationale.json](examples/invalid/response-pushback-without-rationale.json) | disagreement without a reason |
 | [response-no-responses.json](examples/invalid/response-no-responses.json) | an empty answer to feedback |
 | [arbitration-compromise-without-instruction.json](examples/invalid/arbitration-compromise-without-instruction.json) | a compromise nobody can act on |

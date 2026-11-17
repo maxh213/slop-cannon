@@ -553,6 +553,7 @@ When slots free up, demands are served in this order:
 | ---: | --- | --- | --- |
 | 1 | `arbitrate` | po | `arbitrate` |
 | 2 | `review` | tester | `review` |
+| 2 | `visual` | steward | `visual_review` |
 | 3 | `implement` | engineer | `implement` |
 | 4 | `plan` | po | `plan` |
 | 5 | `audit` | steward | `audit` |
@@ -566,7 +567,12 @@ work. `audit`, the UX steward walking the running app (autopilot only, and
 only with `[steward]` enabled), comes after everything: it runs one at a
 time and spends a tester's slot, so the allocation above is unchanged and it
 never takes the run over ammo. Its firing is background work: the planner's
-replan guards do not count it as progress on a plan.
+replan guards do not count it as progress on a plan. `visual` is the UX
+steward following a user-facing bead's demo in the running app (only with
+`[steward]` enabled and `steward.visual_review` on, in every run mode): it
+is review work, ranked with `review`, spends a tester's slot like an audit,
+and is held to `steward.max_servers` with the audits, because each one
+serves its own copy of the app.
 
 ## Bead states (D-07)
 

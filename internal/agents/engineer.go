@@ -196,6 +196,11 @@ type EngineerRequest struct {
 	// for this firing. Implementing and answering feedback carry them;
 	// resolving a conflict does not. Empty adds no section.
 	PlacementRules []domain.UXRule
+	// DemoFlows are the UX steward's flows files (`steward.flows`), set only
+	// when the steward reviews user-facing changes visually. Implementing
+	// and answering feedback then gain a "Demo environment" section that
+	// holds them and asks for the steps of a visual demo; empty adds none.
+	DemoFlows []prompt.Doc
 	// History is the feedback loop so far, oldest round first.
 	History []prompt.Round
 	// Items are the feedback items this firing must answer, consolidated
@@ -597,11 +602,13 @@ func (r EngineerRequest) targetSuffix() string {
 func (r EngineerRequest) instructions() []prompt.Section {
 	switch r.Mode {
 	case EngineerAddressFeedback:
-		return withPlacementRules(r.addressFeedbackSections(), r.PlacementRules, PlacementRulesForEngineer)
+		return withDemoEnvironment(withPlacementRules(r.addressFeedbackSections(), r.PlacementRules, PlacementRulesForEngineer),
+			r.DemoFlows, DemoInstructionAddressFeedback)
 	case EngineerResolveConflict:
 		return r.resolveConflictSections()
 	default:
-		return withPlacementRules(r.implementSections(), r.PlacementRules, PlacementRulesForEngineer)
+		return withDemoEnvironment(withPlacementRules(r.implementSections(), r.PlacementRules, PlacementRulesForEngineer),
+			r.DemoFlows, DemoInstructionImplement)
 	}
 }
 

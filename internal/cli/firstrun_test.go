@@ -984,6 +984,8 @@ var tsExempt = map[string]string{
 	"agents.ErrIncompleteRuling":           "same: the arbitration request is built by sc",
 	"agents.ErrUnknownMessageType":         "a schema lookup for a type that does not exist: a programming error",
 	"agents.ErrInvalidAuditRequest":        "same: the UX steward's audit request is built by sc",
+	"agents.ErrInvalidVisualRequest":       "same: the UX steward's visual review request is built by sc from the thread and the copy of the app it serves",
+	"agents.ErrVisualScreenshots":          "the sentinel the screenshot rules of a visual verdict wrap; it is the cause of a retried firing's parse error, and a user reads the rules in the documented `was never saved` and `the verdict names no screenshot` rows",
 	"agents.ErrAuditRejected":              "the sentinel every rule a steward's audit is checked against wraps; a user reads the rules inside the documented `the UX steward's audit was rejected and nothing was filed` warning",
 	"agents.ErrInvalidUXPlanReviewRequest": "same: the UX steward's plan review request is built by sc",
 	"agents.ErrUXPlanReviewRejected":       "the sentinel every rule a steward's plan review is checked against wraps; a user reads the rules inside the documented `the UX steward could not review the plan, so it was not applied` warning",
@@ -1025,6 +1027,7 @@ var tsExempt = map[string]string{
 	"orchestrator.ErrNoFeedbackContext":    "control flow: no prompt context for a bead the loop dropped",
 	"orchestrator.ErrNotAnAuditDemand":     "routing guard between the UX steward's audit loop and the other firers",
 	"orchestrator.ErrAuditIncomplete":      "assembly invariant: an audit is always built with its copier, server, runner and applier",
+	"orchestrator.ErrNoVisualServe":        "the run's own wiring: VisualRouter serves the app for every visual review demand before the feedback loop plans its firing, so reaching it is a bug in sc",
 }
 
 // tsExemptMessages are the messages of tsMessagePackages that the page does

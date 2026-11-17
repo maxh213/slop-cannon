@@ -1,0 +1,2 @@
+structured: result does not match schema (verdict): 1 violation(s)
+  - at '/screenshots/0': '../shots/01-chat-reply-1280x800.png' does not match pattern '^[^/\\\\]+$'

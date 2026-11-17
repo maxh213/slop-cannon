@@ -22,7 +22,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"slop-cannon/internal/beads"
 	"slop-cannon/internal/config"
+	"slop-cannon/internal/domain"
 	"slop-cannon/internal/testutil"
 	"slop-cannon/internal/testutil/uxfixture"
 )
@@ -315,4 +317,67 @@ func TestStewardDemoCommand(t *testing.T) {
 		_, err = rootRun(t, "demo", "--repo", notRepo)
 		require.ErrorContains(t, err, "is not a git repository")
 	})
+}
+
+// TestStewardDemoPrintsTheDemoInForce: `sc demo <bead-id>` prints the steps
+// of the bead's demo in force after the base URL: the latest one its
+// engineer gave, whether in an implementation report or beside its answers.
+func TestStewardDemoPrintsTheDemoInForce(t *testing.T) {
+	first := &domain.Demo{Steps: []domain.DemoStep{{Open: "/chat.html", LookFor: "twelve actions"}}}
+	latest := &domain.Demo{
+		Steps: []domain.DemoStep{
+			{Open: "/chat.html", LookFor: "One row of actions under the reply."},
+			{Open: "/chat.html", Do: "Open the More menu.", LookFor: "Translate in it."},
+		},
+		Notes: "No sign-in needed.",
+	}
+	raw, err := beads.EncodeBlock(domain.MessageResponse, domain.ResponseSet{
+		Responses: []domain.Response{{ItemID: "visual-r1-demo", Action: domain.ActionFixed, Rationale: "steps below"}},
+		Demo:      latest,
+	})
+	require.NoError(t, err)
+	var asked domain.BeadID
+	prev := demoBeadMessages
+	demoBeadMessages = func(_ context.Context, _ string, bead domain.BeadID) ([]beads.Message, error) {
+		asked = bead
+		return []beads.Message{
+			{Type: domain.MessageImplReport, Payload: domain.ImplReport{Summary: "grouped them", Demo: first}},
+			{Type: domain.MessageResponse, Raw: raw, Payload: []domain.Response{{ItemID: "visual-r1-demo", Action: domain.ActionFixed}}},
+		}, nil
+	}
+	t.Cleanup(func() { demoBeadMessages = prev })
+
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	r := stewardDemoRepo(t, "[steward]\nserve_command = "+strconv.Quote(stewardDemoCommand("fixture", pidFile))+"\n")
+	run := "20260101-120000-abcd"
+	wt := filepath.Join(config.RunDir(r.Dir, run), "wt", "sc-7")
+	r.Git(t, "worktree", "add", "-q", wt, "-b", "sc/sc-7-fewer-actions")
+
+	d := stewardDemoStart(t, "--repo", r.Dir, "sc-7")
+	url := d.url(t)
+	assert.Equal(t, domain.BeadID("sc-7"), asked)
+	assert.Equal(t, "serving bead sc-7 (its worktree in run "+run+")\n"+url+"\n\n"+
+		"demo steps for bead sc-7:\n\n"+
+		"1. Open `/chat.html`.\n   Look for: One row of actions under the reply.\n"+
+		"2. Open `/chat.html`. Open the More menu.\n   Look for: Translate in it.\n\n"+
+		"Notes: No sign-in needed.\n\npress Ctrl-C to stop\n", d.stdout.String())
+	assert.Zero(t, d.interrupt(t))
+	stewardDemoGone(t, pidFile)
+
+	// --json carries the same demo.
+	d = stewardDemoStart(t, "--repo", r.Dir, "--json", "sc-7")
+	_ = d.url(t)
+	var report DemoReport
+	require.NoError(t, json.Unmarshal([]byte(d.stdout.String()), &report), d.stdout.String())
+	assert.Equal(t, latest, report.Demo)
+	assert.Zero(t, d.interrupt(t))
+	stewardDemoGone(t, pidFile)
+
+	// No demo on the bead: a note, and no steps.
+	demoBeadMessages = func(context.Context, string, domain.BeadID) ([]beads.Message, error) { return nil, nil }
+	d = stewardDemoStart(t, "--repo", r.Dir, "sc-7")
+	url = d.url(t)
+	assert.Equal(t, "serving bead sc-7 (its worktree in run "+run+")\n"+url+"\n\npress Ctrl-C to stop\n", d.stdout.String())
+	assert.Contains(t, d.stderr.String(), "note: bead sc-7 has no visual demo steps recorded")
+	assert.Zero(t, d.interrupt(t))
 }

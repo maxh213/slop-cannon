@@ -1,5 +1,10 @@
 package domain
 
+import (
+	"fmt"
+	"strings"
+)
+
 // VerdictOutcome is a tester's overall decision about a round.
 type VerdictOutcome string
 
@@ -191,6 +196,10 @@ type Verdict struct {
 	Summary string `json:"summary,omitempty"`
 	// Items are the individual findings; empty on a clean approval.
 	Items []FeedbackItem `json:"items,omitempty"`
+	// Screenshots are the file names of the screenshots a visual review
+	// took, in its shots directory. sc requires at least one for
+	// [LensVisual] and checks every one exists; a tester leaves it out.
+	Screenshots []string `json:"screenshots,omitempty"`
 }
 
 // ResponseAction is what the engineer did about a feedback item.
@@ -375,6 +384,48 @@ type ImplReport struct {
 	Questions []string `json:"questions,omitempty"`
 	// Commit is the sha the report describes, if the engineer reported it.
 	Commit string `json:"commit,omitempty"`
+	// Demo is how to see a user-facing change in the running app, for the
+	// UX steward's visual review; nil when the engineer gave none.
+	Demo *Demo `json:"demo,omitempty"`
+}
+
+// MaxDemoSteps is the most steps a visual demo may have.
+const MaxDemoSteps = 12
+
+// Demo is an engineer's visual demo of a user-facing change: the steps a
+// person (or the UX steward, in a browser) follows in the app sc serves to
+// see the change, before and after any menu is opened.
+type Demo struct {
+	// Steps are followed in order; 1 to MaxDemoSteps of them.
+	Steps []DemoStep `json:"steps"`
+	// Notes are anything else the viewer needs: a demo account, seeded data.
+	Notes string `json:"notes,omitempty"`
+}
+
+// DemoStep is one step of a visual demo.
+type DemoStep struct {
+	// Open is the page to open, relative to the served app's base URL
+	// ("/chat.html").
+	Open string `json:"open"`
+	// Do is what to do there, if anything ("open the More menu").
+	Do string `json:"do,omitempty"`
+	// LookFor is what the viewer should see.
+	LookFor string `json:"look_for"`
+}
+
+// Empty reports whether d gives no step to follow: nil, or no steps.
+func (d *Demo) Empty() bool { return d == nil || len(d.Steps) == 0 }
+
+// ResponseSet is a `response` message as an engineer writes it: the answer
+// to every feedback item, and, when the bead is user-facing, the visual
+// demo as it stands after this round. Bead comments carry the list alone
+// when there is no demo, which is the shape every earlier run wrote.
+type ResponseSet struct {
+	// Responses holds one answer per feedback item, in the order the items
+	// were presented.
+	Responses []Response `json:"responses"`
+	// Demo replaces the demo in force; nil keeps the one there was.
+	Demo *Demo `json:"demo,omitempty"`
 }
 
 // MessageType tags the fenced JSON block inside a bead comment so readers
@@ -440,3 +491,31 @@ func (t *MessageType) UnmarshalText(b []byte) error {
 	*t = v
 	return nil
 }
+
+// Markdown renders the demo as a numbered list of its steps, each with the
+// page to open, what to do there and what to look for, and its notes
+// after. It is how the demo reads in a prompt, a pull request body and
+// `sc demo`.
+func (d *Demo) Markdown() string {
+	if d.Empty() {
+		return ""
+	}
+	var b strings.Builder
+	for i, s := range d.Steps {
+		fmt.Fprintf(&b, "%d. Open `%s`.", i+1, oneLine(s.Open))
+		if do := oneLine(s.Do); do != "" {
+			b.WriteString(" " + do)
+		}
+		if look := oneLine(s.LookFor); look != "" {
+			b.WriteString("\n   Look for: " + look)
+		}
+		b.WriteString("\n")
+	}
+	if n := strings.TrimSpace(d.Notes); n != "" {
+		b.WriteString("\nNotes: " + oneLine(n) + "\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// oneLine collapses s onto one line.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
