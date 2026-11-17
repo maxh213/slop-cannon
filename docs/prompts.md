@@ -16,7 +16,7 @@ is the live commentary, and the exit code is the verdict.
 
 ## The prompt layers
 
-Every agent — product owner, engineer, tester — is fired with one prompt
+Every agent — product owner, engineer, tester, UX steward — is fired with one prompt
 assembled by `internal/agents/prompt`. The layers are always rendered in the
 same order, so two runs with the same inputs produce byte-identical text and
 a diff between two prompts is a diff between two situations:
@@ -119,6 +119,26 @@ also marks it as a conflict, and dependents of conflicts become conflicts
 rather than losing an edge silently. A failed or invalid judge attempt uses
 the deterministic no-retry reconciliation fallback instead of another model
 call.
+
+### The UX steward's sections (D-43)
+
+With `[steward]` enabled ([ux-steward.md](ux-steward.md)) a few prompts gain
+a section, and the steward gets prompts of its own; with it off, none of
+this appears and every prompt is byte-for-byte what it was.
+
+| Prompt | Gains | When |
+|---|---|---|
+| Product owner, `plan` | one paragraph under "How to shape each bead": a bead that changes something a person sees ends its description with `Placement: …` | `steward.plan_review` on, autopilot |
+| Product owner, a revision of a plan | "Your plan, as the UX steward reviewed it" and "UX steward's objections", saying whether it is the last revision | the steward answered `revise` |
+| Product owner, engineer (implement and address feedback), `ux` tester, every steward firing | "UX placement rules": the stored rules in a `text` fence, with one sentence on how to use them | at least one rule is stored |
+| Engineer, implement and address feedback | "Demo environment": the flows files and the instruction to make a visible change showable and list the steps in `demo` | `steward.visual_review` on |
+| Steward, `audit` | its role template (thirteen principles, the depth rule, two calibration cases), the app's URL, the method, the flows, the repository's principles, what changed since the last audit, the output contract `ux_audit` | an audit |
+| Steward, `ux_plan_review` | the candidate plan as JSON, the last audit's screens, the revisions left, the output contract `ux_plan_review` | a plan to review |
+| Steward (`visual`), `visual_review` | the lens template, the bead and its Preserves, the latest report and its demo, the change set, the items of the mode, the output contract `verdict` | a user-facing round |
+
+The steward's debug copies are filed like any other agent's, as
+`prompts/steward-audit-<n>.md`, `prompts/steward-plan-<round>.md` and
+`prompts/steward-visual-<bead>-r<round>.md`.
 
 ## Rules and vibes
 
@@ -302,6 +322,8 @@ $ sc run . --headless -m "add retries and document them"
 | `·` | `bead_updated` | which fields changed, and the state and round now |
 | `→` | `bead_state_changed` | the D-07 transition, its round and its reason |
 | `⇄` | `graph_changed` | how many beads and dependency edges the graph now has |
+| `◉` | `ux_audit_finished` | the UX steward's audit number and its outcome: beads filed, nothing to change, rejected or failed, with the counts of screens and findings and the error |
+| `◈` | `ux_plan_reviewed` | the plan round (and revision), and whether the steward approved it, sent it back or vetoed beads, with the counts |
 | `▶` | `agent_spawned` | role(cartridge/model), the bead and its title, task, round, attempt, agent id |
 | `│` | `agent_output` | one line the agent printed, prefixed with the agent and the stream |
 | `✔` | `agent_finished` | who, how long, what it produced, exit code |

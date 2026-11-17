@@ -130,6 +130,10 @@ paragraph fails `TestDocs_MappingTableMatchesCode` and
 
 ### The browser of a `browse` firing
 
+`browse` is the UX steward's policy; what the steward does with the browser,
+and what a repository must provide for it, is
+[ux-steward.md](ux-steward.md).
+
 Claude Code has no browser of its own. For a `browse` firing sc hands it one
 MCP server and a closed list of that server's tools, and nothing else
 changes: the shell is still the read-only allow-list.

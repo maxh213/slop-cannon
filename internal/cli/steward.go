@@ -15,9 +15,14 @@ import (
 // could never do its job is refused here, with the fix, rather than started
 // and left to fail every audit and hold every visual review.
 
-// stewardFix is what to do about a steward whose cartridge cannot be given
-// a browser. It is part of the refusal and of the sc doctor row's hint.
-const stewardFix = `set [roles.steward] cartridge = "claude" (or "dandelion", which serves it through its Claude accounts), or turn the steward off with steward.enabled = false`
+// stewardBrowserFix is how to give the steward a cartridge that can be
+// handed a browser.
+const stewardBrowserFix = `set [roles.steward] cartridge = "claude" (or "dandelion", which serves it through its Claude accounts)`
+
+// stewardFix is what to do about an enabled steward whose cartridge cannot
+// be given a browser. It is part of the refusal and of the sc doctor row's
+// hint.
+const stewardFix = stewardBrowserFix + `, or turn the steward off with steward.enabled = false`
 
 // StewardCartridgeError refuses a run whose enabled steward is on a
 // cartridge that cannot serve the browse tool policy.
@@ -27,10 +32,17 @@ type StewardCartridgeError struct {
 	Cartridge string
 	// Err is the cartridge's own refusal.
 	Err error
+	// Enabled is whether steward.enabled is on. `sc audit` does not need it
+	// to be, and its refusal then does not say the steward is enabled or
+	// suggest turning it off.
+	Enabled bool
 }
 
 // Error names the cartridge and the fix.
 func (e *StewardCartridgeError) Error() string {
+	if !e.Enabled {
+		return fmt.Sprintf("sc audit needs a browser, but the UX steward's cartridge %q cannot be given one: %s", e.Cartridge, stewardBrowserFix)
+	}
 	return fmt.Sprintf("the UX steward is enabled, but its cartridge %q cannot be given a browser: %s", e.Cartridge, stewardFix)
 }
 
@@ -66,10 +78,10 @@ func stewardBrowse(eff *config.Effective) (name string, en agents.Enforcement, e
 	}
 	en, err = agents.EnforcementFor(c, cartridge.ToolBrowse)
 	if err != nil {
-		return name, agents.Enforcement{}, &StewardCartridgeError{Cartridge: name, Err: err}
+		return name, agents.Enforcement{}, &StewardCartridgeError{Cartridge: name, Err: err, Enabled: eff.Steward.Enabled}
 	}
 	if cerr := en.Check(); cerr != nil {
-		return name, agents.Enforcement{}, &StewardCartridgeError{Cartridge: name, Err: cerr}
+		return name, agents.Enforcement{}, &StewardCartridgeError{Cartridge: name, Err: cerr, Enabled: eff.Steward.Enabled}
 	}
 	return name, en, nil
 }

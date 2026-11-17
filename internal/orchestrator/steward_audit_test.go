@@ -23,6 +23,7 @@ import (
 	"slop-cannon/internal/domain"
 	"slop-cannon/internal/events"
 	"slop-cannon/internal/gitx"
+	"slop-cannon/internal/testutil"
 )
 
 // stewardSHA is the commit every fake audit is made of.
@@ -1139,4 +1140,40 @@ func TestStewardAuditNeedsABrowser(t *testing.T) {
 		}
 	}
 	assert.True(t, warned, "and a warning says so")
+}
+
+// TestStewardAuditDemandsDoNotDeadlockAStateFlush: the run asks the auditor
+// for its status while it holds its own lock (RunVitals.WithSteward, each
+// time it writes state.json), so the auditor must never ask the run for
+// anything while it holds its own. TestStewardE2E found the two waiting on
+// each other: Demands held the auditor's lock and asked for the run's epic.
+func TestStewardAuditDemandsDoNotDeadlockAStateFlush(t *testing.T) {
+	f := stewardSetup(t, "", nil)
+	f.Run.UseVitals(func() RunVitals { return RunVitals{}.WithSteward(f.Aud) })
+	const n = 400
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for range n {
+				_, _ = f.Aud.Demands(context.Background())
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for range n {
+				f.Run.VitalsChanged()
+				_ = f.Run.FlushState()
+			}
+		}()
+		wg.Wait()
+	}()
+	select {
+	case <-done:
+	case <-time.After(testutil.Patience(60 * time.Second)):
+		require.FailNow(t, "the auditor and the run's state flush are waiting on each other")
+	}
 }

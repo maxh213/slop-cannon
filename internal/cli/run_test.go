@@ -579,6 +579,13 @@ const runFireWork = "notes/first.md"
 // run takes a fraction of a second.
 func runFireSetup(t *testing.T, safety bool) *runFireEnv {
 	t.Helper()
+	return runFireSetupWith(t, safety)
+}
+
+// runFireSetupWith is [runFireSetup] with further options for the fixture
+// repository, for example another source tree.
+func runFireSetupWith(t *testing.T, safety bool, opts ...testutil.FixtureOption) *runFireEnv {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("firing the cannon spawns subprocesses")
 	}
@@ -586,7 +593,7 @@ func runFireSetup(t *testing.T, safety bool) *runFireEnv {
 	// put its caches inside the test's temporary home.
 	bin := runFireBuildBD(t)
 
-	repo := testutil.NewFixtureRepo(t, testutil.WithBareRemote())
+	repo := testutil.NewFixtureRepo(t, append([]testutil.FixtureOption{testutil.WithBareRemote()}, opts...)...)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))

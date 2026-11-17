@@ -318,6 +318,14 @@ an unset `TERM` does too.
 and `--headless --json` prints the raw event stream as JSONL. Both are
 what CI should use; see `docs/cli.md`.
 
+With the UX steward on ([ux-steward.md](ux-steward.md)) the stream has two
+more kinds of line: `◉` for a finished audit (`UX audit 3 filed 2 beads (4
+screens, 5 findings)`) and `◈` for a review of a plan (`UX plan review 2
+(revision 1) vetoed 1 bead (1 revise item, 0 notes)`); the glyph table is in
+[prompts.md](prompts.md#the-glyph-table). A `sc watch` or `sc dash` binary
+built before the steward existed cannot decode the `steward` role and must
+be rebuilt.
+
 ## Watching a live run
 
 `sc watch` puts the TUI on a run another `sc` is firing, from any terminal:

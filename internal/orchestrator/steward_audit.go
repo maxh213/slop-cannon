@@ -897,6 +897,17 @@ func (a *Auditor) Demands(ctx context.Context) ([]Demand, error) {
 	if !a.Enabled() {
 		return nil, nil
 	}
+	// The run's epic is read before the auditor's lock is taken, never
+	// under it: the run holds its own lock while it asks the auditor for
+	// its status (RunVitals.WithSteward, when it persists state.json), so
+	// asking the run for anything with a.mu held deadlocks the two.
+	a.mu.Lock()
+	run := a.run
+	a.mu.Unlock()
+	var epic domain.BeadID
+	if run != nil {
+		epic = run.Epic()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.running {
@@ -916,7 +927,7 @@ func (a *Auditor) Demands(ctx context.Context) ([]Demand, error) {
 		return wait("backing off until %s after %s", a.state.NextAt.UTC().Format(time.RFC3339),
 			planCount(a.state.Failures, "failed audit"))
 	}
-	if a.run.Epic() == "" {
+	if epic == "" {
 		return wait("the run's first plan, which makes the epic an audit files its beads under")
 	}
 	last := a.state.Last

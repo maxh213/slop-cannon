@@ -261,6 +261,16 @@ What `sc` promises the serve command, and what it expects back:
 and needs only `serve_command`. It is the quickest way to try a serve
 command before turning the steward on.
 
+What the steward does with all this (audits, plan reviews, visual reviews
+and placement rules), the rest of the contract (answer on `127.0.0.1` and
+never redirect to `localhost`, serve your own assets, seed your own data),
+and a worked example are in [ux-steward.md](ux-steward.md).
+`steward.audit_timeout` and `steward.visual_timeout` bound one firing each,
+from the moment the app is up; `steward.serve_timeout` is spent before
+that. With no `[steward]` table, or `enabled = false`, there is no steward
+firing, no new prompt section and no new gate; only `sc audit` and `sc demo`
+read the table then.
+
 ## Secrets: withheld files and masked values
 
 Two different leaks need two different tools, and `sc` applies both (P9-05,
@@ -326,6 +336,9 @@ remaining slot to testers so each engineer can have three reviewers. A
 parallel planning demand instead reserves all `po_planners` slots atomically,
 as described in the key table; overall used slots still cannot exceed `ammo`.
 Planning and arbitration caps are independent.
+The UX steward ([ux-steward.md](ux-steward.md)) has no slots of its own: its
+audits and visual reviews spend a tester's slot and its plan reviews run in
+the planning slot, so turning it on changes nothing in this table.
 
 | ammo | PO | engineers | testers |
 |---|---|---|---|

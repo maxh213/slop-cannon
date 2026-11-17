@@ -463,14 +463,22 @@ func TestStewardAuditCommand(t *testing.T) {
 		require.Equal(t, 1, code)
 		assert.Contains(t, stderr, "sc: "+ErrAuditNotConfigured.Error()+"; set them under [steward] in "+config.RepoConfigPath(env.Repo.Dir))
 
-		// A cartridge that cannot be handed a browser is refused in the
-		// words a run uses.
+		// A cartridge that cannot be handed a browser is refused. With the
+		// steward off, the refusal does not say it is enabled or suggest
+		// turning it off; with it on, it uses the words a run uses.
 		doctorAddCartridge(t, "cursor", "")
 		configWriteFile(t, config.RepoConfigPath(env.Repo.Dir), "[steward]\nserve_command = \"bin/serve\"\nflows = [\"../docs/flows.md\"]\n\n[roles.steward]\ncartridge = \"cursor\"\n")
 		env.Repo.Commit(t, "the steward on Cursor")
 		_, stderr, code = runFireExec(t, "audit", env.Repo.Dir)
 		require.Equal(t, 1, code)
-		assert.Contains(t, stderr, `sc: the UX steward is enabled, but its cartridge "cursor" cannot be given a browser`)
+		assert.Contains(t, stderr, `sc: sc audit needs a browser, but the UX steward's cartridge "cursor" cannot be given one: `+stewardBrowserFix+"\n")
+		assert.NotContains(t, stderr, "is enabled")
+		assert.NotContains(t, stderr, "steward.enabled")
+		configWriteFile(t, config.RepoConfigPath(env.Repo.Dir), "[steward]\nenabled = true\nserve_command = \"bin/serve\"\nflows = [\"../docs/flows.md\"]\nui_paths = [\"*.html\"]\n\n[roles.steward]\ncartridge = \"cursor\"\n")
+		env.Repo.Commit(t, "the steward on, on Cursor")
+		_, stderr, code = runFireExec(t, "audit", env.Repo.Dir)
+		require.Equal(t, 1, code)
+		assert.Contains(t, stderr, `sc: the UX steward is enabled, but its cartridge "cursor" cannot be given a browser: `+stewardFix)
 
 		// A flows file that is gone.
 		configWriteFile(t, config.RepoConfigPath(env.Repo.Dir), "[steward]\nserve_command = \"bin/serve\"\nflows = [\"../docs/gone.md\"]\n")

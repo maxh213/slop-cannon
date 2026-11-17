@@ -353,6 +353,10 @@ machine ([below](#bead-states-d-07)) is what makes each move legal.
                    applied with `bd create --graph`, which
                    mints the epic and children atomically
                    (D-22, D-24, D-41)                       → open
+                   with [steward] on, in autopilot, the UX
+                   steward reviews the plan before it is
+                   applied, and may send it back or veto
+                   beads (D-43)
  2  conductor      lists the run's beads once a second,
                    publishes the inventory and the graph,
                    offers `bd ready` to the feedback loop    open
@@ -369,6 +373,12 @@ machine ([below](#bead-states-d-07)) is what makes each move legal.
  7  testers        one per lens (ux, qa, test), up to the
                    review width the ammo affords; each
                    posts a `verdict` comment to the bead     in_review
+ 7v UX steward     a user-facing bead (its diff touches
+                   steward.ui_paths) also owes a `visual`
+                   verdict: the steward follows the
+                   engineer's demo in the bead's own served
+                   worktree; no demo is a `changes` from sc
+                   itself (D-43)                            in_review
  8a all approved   → step 10                                 → approved
  8b changes asked  the items are consolidated (one item per
                    place, D-08/P6-21) and handed back        → changes_requested
@@ -509,6 +519,41 @@ graph is not proven present, the unfinished round regenerates. If present,
 it is adopted without a second graph apply, with epic handling and
 review/plan publication occurring once. Resume therefore does not duplicate
 planning or graph creation.
+
+## The UX steward (D-43)
+
+The UX steward is a fourth role, `steward`, off by default and inert when
+off: with no `[steward]` table, or `enabled = false`, there is no steward
+firing, no new prompt section and no new gate. It runs on Claude Code only,
+through the tool policy `browse` (read-only, plus a browser held to one
+origin), and sc, never the agent, starts and stops the app it looks at
+(`steward.serve_command`, served by `AppServer` on a free loopback port,
+with at most `steward.max_servers` copies at once). It acts at three points:
+
+- **Audits** (`Auditor`, demand `audit`, autopilot): on its own cadence,
+  sc serves a detached copy of the default branch, the steward walks the
+  flows at every viewport, and its checked report files at most
+  `max_beads_per_audit` beads under the run epic (label
+  `sc:role:steward`, metadata `sc_audit`) and replaces the placement rules.
+  Its state (`<repo-state-dir>/ux/state.json`) survives runs; a failure
+  backs off and never fails the run.
+- **Plan review** (`Planner.uxReview`, autopilot): inside the planning
+  round, after validation (and after reconciliation for parallel
+  planners), before `ApplyPlan`. `revise` sends the plan back to the
+  product owner at most `max_plan_revisions` times; then the veto drops the
+  named beads and their dependents. A review that cannot be made fails the
+  round closed: nothing is applied.
+- **Visual review** (`Feedback`, demand `visual`, every mode): a bead whose
+  change set against its merge base touches `steward.ui_paths` owes a
+  `visual` verdict on every round until the steward approves. It is a full
+  member of the review thread (step 7v above); serving failures and missing
+  demos become `major` items, never approvals.
+
+The placement rules (`<repo-state-dir>/ux/placement-rules.json`) are read
+fresh for every firing and reach the product owner's plan, the engineer,
+the `ux` tester and the steward as guidance; they never enter the rules
+gate. Every steward reply is validated by sc before it acts on it. The
+whole contract is [ux-steward.md](ux-steward.md).
 
 ## Ammo (D-05)
 
