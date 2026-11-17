@@ -103,6 +103,16 @@ type PlanRequest struct {
 	// for this firing; empty adds no section. They are guidance, never
 	// Rules.
 	PlacementRules []domain.UXRule
+	// UXReview says the UX steward reviews this plan before any bead is
+	// created (autopilot with `steward.plan_review` on). The instructions
+	// then ask for a Placement line on every bead with a visible effect.
+	// Validate rejects it in brief mode.
+	UXReview bool
+	// Revision is the steward's objections to the plan this product owner
+	// made earlier in the same round; nil for a first plan. The product
+	// owner is shown its plan and the objections and returns a whole new
+	// plan. It needs UXReview.
+	Revision *PlanRevision
 	// Model overrides the cartridge's default model when non-empty.
 	Model string
 	// MaxTurns caps agentic turns; zero means the adapter's default.
@@ -173,12 +183,19 @@ func (r PlanRequest) Validate() error {
 		return fmt.Errorf("%w: autopilot has no brief; use %s mode", ErrInvalidPlanRequest, domain.RunModeBrief)
 	case r.Mode == domain.RunModeBrief && r.Signals != nil:
 		return fmt.Errorf("%w: brief mode takes no production signals; the brief is the whole scope", ErrInvalidPlanRequest)
+	case r.Mode == domain.RunModeBrief && (r.UXReview || r.Revision != nil):
+		return fmt.Errorf("%w: the UX steward reviews autopilot plans only", ErrInvalidPlanRequest)
+	case r.Revision != nil && !r.UXReview:
+		return fmt.Errorf("%w: a revision answers the UX steward's review, and this plan is not reviewed", ErrInvalidPlanRequest)
 	case r.MaxBeads < 0:
 		return fmt.Errorf("%w: max beads per plan %d is negative", ErrInvalidPlanRequest, r.MaxBeads)
 	case strings.TrimSpace(r.Dir()) == "":
 		return fmt.Errorf("%w: no repository root and no workdir", ErrInvalidPlanRequest)
 	case !filepath.IsAbs(r.Dir()):
 		return fmt.Errorf("%w: workdir %q is not absolute", ErrInvalidPlanRequest, r.Dir())
+	}
+	if err := r.Revision.validate(); err != nil {
+		return err
 	}
 	return r.Signals.validate()
 }
@@ -303,14 +320,19 @@ func planObjective(req PlanRequest) string {
 // orchestrator's notes.
 func planInstructions(req PlanRequest) []prompt.Section {
 	limit := req.BeadLimit()
-	secs := []prompt.Section{{Title: "What to do", Body: planWhatToDo(req, limit)}, {Title: "How to shape each bead", Body: planBeadShape(limit, req.Timeout, req.MaxTimeout)}}
+	shape := planBeadShape(limit, req.Timeout, req.MaxTimeout)
+	if req.UXReview {
+		shape += "\n" + PlanPlacementParagraph
+	}
+	secs := []prompt.Section{{Title: "What to do", Body: planWhatToDo(req, limit)}, {Title: "How to shape each bead", Body: shape}}
 	if body := planNotes(req.Notes); body != "" {
 		secs = append(secs, prompt.Section{Title: "Notes from the orchestrator", Body: body})
 	}
 	if req.Signals != nil && req.Mode != domain.RunModeBrief {
 		secs = append(secs, planSignalsSection(req.Signals))
 	}
-	return withPlacementRules(secs, req.PlacementRules, PlacementRulesForPlan)
+	secs = withPlacementRules(secs, req.PlacementRules, PlacementRulesForPlan)
+	return append(secs, planRevisionSections(req.Revision)...)
 }
 
 // planWhatToDo is the mode-specific method section.

@@ -46,6 +46,10 @@ const (
 	// PlacementRulesForAudit is the UX steward's own, auditing.
 	PlacementRulesForAudit = "These are the rules the other roles are given now. Your `rules` replaces all of them: " +
 		"carry forward the ones that still hold."
+	// PlacementRulesForUXPlanReview is the UX steward's own, reviewing a
+	// product-owner plan.
+	PlacementRulesForUXPlanReview = "Hold every bead of the plan to these. A bead that puts a visible control where " +
+		"one of them says it does not go is a `breaks_placement_rule` item."
 )
 
 // placementRulesOrigin follows the instruction in every variant of the

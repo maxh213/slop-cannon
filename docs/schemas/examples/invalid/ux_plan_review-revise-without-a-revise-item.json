@@ -1,0 +1,12 @@
+{
+  "outcome": "revise",
+  "items": [
+    {
+      "bead": "settings-theme",
+      "action": "note",
+      "issue": "no_placement",
+      "detail": "The description says the theme can be changed but not where.",
+      "instruction": "Add the theme choice to the Appearance group on the settings page."
+    }
+  ]
+}

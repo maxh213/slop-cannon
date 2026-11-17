@@ -52,6 +52,13 @@ func messagesPayloads() map[domain.MessageType]any {
 			}},
 			Rules: []domain.UXRule{{Surface: "Reply actions", Rule: "At most four controls visible."}},
 		},
+		domain.MessageUXPlanReview: domain.UXPlanReview{
+			Outcome: domain.UXPlanRevise,
+			Items: []domain.UXPlanReviewItem{{
+				Bead: "reply-translate", Action: domain.UXPlanReviseBead, Issue: domain.UXIssueOverloadsSurface,
+				Detail: "A fifteenth link under every reply.", Instruction: "Put Translate in the More menu.",
+			}},
+		},
 	}
 }
 

@@ -243,21 +243,84 @@ func (p *Planner) produceParallel(ctx context.Context, f Firing) (map[string]dom
 		return nil, fmt.Errorf("%w (run %s)", agents.ErrEmptyPlan, p.cfg.Run.ID)
 	}
 
+	// The UX steward reviews the one reconciled plan, never the producers'
+	// candidates: exactly one review, after reconciliation, and a revision
+	// is one product owner answering it.
+	var reviewed []uxReviewed
+	if p.uxReviewOn() {
+		out, err := p.uxReview(ctx, f, round, applyReq, reconciled.Plan.Plan, reconciled.Plan.Plan,
+			func(ctx context.Context, rev agents.PlanRevision) (domain.Plan, domain.Plan, error) {
+				plan, err := p.reviseReconciledPlan(ctx, f, round, applyReq, rev)
+				return plan, plan, err
+			})
+		if err != nil {
+			return nil, err
+		}
+		reviewed = out.reviews
+		commit.reconciliation.Plan = uxReviewedCombinedPlan(commit.reconciliation.Plan, out.plan)
+		if len(out.plan.Beads) == 0 {
+			p.publishPlanningPlan(f, commit, nil, "")
+			p.postUXReviews(ctx, reviewed)
+			return nil, fmt.Errorf("%w (run %s)", agents.ErrEmptyPlan, p.cfg.Run.ID)
+		}
+	}
+
 	p.mu.Lock()
 	p.commit = commit
 	p.mu.Unlock()
-	graphReq := agents.BeadsPlanRequest(applyReq, reconciled.Plan.Plan)
-	graphReq.ExternalDeps = append([]domain.PlanExternalDependency(nil), reconciled.Plan.ExternalDeps...)
+	graphReq := agents.BeadsPlanRequest(applyReq, commit.reconciliation.Plan.Plan)
+	graphReq.ExternalDeps = append([]domain.PlanExternalDependency(nil), commit.reconciliation.Plan.ExternalDeps...)
 	res, err := p.opts.Applier.ApplyPlan(ctx, graphReq, false)
 	commit.result = res
 	if err != nil {
 		return res.IDs, err
 	}
 	p.finishPlanningCommit(f, commit, res)
+	p.postUXReviews(ctx, reviewed)
 	p.mu.Lock()
 	p.commit = nil
 	p.mu.Unlock()
 	return res.IDs, nil
+}
+
+// reviseReconciledPlan fires one product owner, po-plan-<round>-r<n>, to
+// revise a round's reconciled plan against the UX steward's objections. Its
+// plan replaces the reconciled one and is held to the same rules: the
+// combined bead cap and no duplicate of an existing bead.
+func (p *Planner) reviseReconciledPlan(ctx context.Context, f Firing, round int, applyReq agents.PlanRequest,
+	rev agents.PlanRevision,
+) (domain.Plan, error) {
+	worker := f
+	worker.Agent.ID = uxRevisionID(round, rev.Number)
+	worker.Update = nil // the supervisor records it, like a producer
+	rreq := applyReq
+	rreq.AgentID = worker.Agent.ID
+	rreq.Revision = &rev
+	plan, _, err := p.opts.Runner.RunPlan(ctx, worker, rreq)
+	if err != nil {
+		return domain.Plan{}, err
+	}
+	if err := agents.ValidatePlan(applyReq, plan); err != nil {
+		return domain.Plan{}, err
+	}
+	return plan, nil
+}
+
+// uxReviewedCombinedPlan is the reconciled graph with the reviewed plan in
+// place of its own: the reconciliation's edges to existing beads are kept
+// for the beads that are still in it.
+func uxReviewedCombinedPlan(in domain.CombinedPlan, reviewed domain.Plan) domain.CombinedPlan {
+	keys := make(map[string]bool, len(reviewed.Beads))
+	for _, b := range reviewed.Beads {
+		keys[b.Key] = true
+	}
+	out := domain.CombinedPlan{Plan: reviewed}
+	for _, d := range in.ExternalDeps {
+		if keys[d.FromKey] {
+			out.ExternalDeps = append(out.ExternalDeps, d)
+		}
+	}
+	return out
 }
 
 // freshPlanSnapshot is deliberately taken after the producer barrier. The

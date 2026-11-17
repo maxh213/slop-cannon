@@ -56,6 +56,9 @@ var pgGoldens = map[string]map[string]string{
 		"steward-audit-placement.golden.md":               "agents.TestStewardPlacementRulesPromptGoldens",
 		"engineer-implement-placement.golden.md":          "agents.TestStewardPlacementRulesEngineerGoldens",
 		"engineer-address-feedback-placement.golden.md":   "agents.TestStewardPlacementRulesEngineerGoldens",
+		"po-plan-autopilot-ux-review.golden.md":           "agents.TestStewardPlanReviewPromptGoldens",
+		"po-plan-autopilot-revision.golden.md":            "agents.TestStewardPlanReviewPromptGoldens",
+		"steward-ux_plan_review.golden.md":                "agents.TestStewardPlanReviewPromptGoldens",
 	},
 }
 

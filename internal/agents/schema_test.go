@@ -176,6 +176,11 @@ func TestSchemaEnumsMatchTheDomain(t *testing.T) {
 	assert.Equal(t, stringsOf(domain.ResponseActions()), schemaEnum(t, response, "$defs", "response_item", "properties", "action"))
 	assert.Equal(t, stringsOf(domain.ArbitrationRulings()), schemaEnum(t, arbitration, "properties", "ruling"))
 	assert.Equal(t, stringsOf(domain.EscalationOutcomes()), schemaEnum(t, escalation, "properties", "outcome"))
+	review := schemaDoc(t, domain.MessageUXPlanReview)
+	reviewItem := []string{"$defs", "item", "properties"}
+	assert.Equal(t, stringsOf(domain.UXPlanReviewOutcomes()), schemaEnum(t, review, "properties", "outcome"))
+	assert.Equal(t, stringsOf(domain.UXPlanReviewActions()), schemaEnum(t, review, append(reviewItem, "action")...))
+	assert.Equal(t, stringsOf(domain.UXPlanReviewIssues()), schemaEnum(t, review, append(reviewItem, "issue")...))
 
 	// bd's priority scale, 0 highest to 4 lowest, default 2 (D-22).
 	priority := append(append([]string(nil), planBead...), "priority")
@@ -417,6 +422,13 @@ func TestSchemaBeadCommentBlocksValidate(t *testing.T) {
 			}},
 			Rules: []domain.UXRule{{Surface: "Reply actions", Rule: "At most four controls visible."}},
 		},
+		domain.MessageUXPlanReview: domain.UXPlanReview{
+			Outcome: domain.UXPlanRevise,
+			Items: []domain.UXPlanReviewItem{{
+				Bead: "reply-translate", Action: domain.UXPlanReviseBead, Issue: domain.UXIssueOverloadsSurface,
+				Detail: "A fifteenth link under every reply.", Instruction: "Put Translate in the More menu.",
+			}},
+		},
 	}
 	for _, mt := range domain.MessageTypes() {
 		payload, ok := payloads[mt]
@@ -507,13 +519,14 @@ func TestSchemaFSExposesTheFiles(t *testing.T) {
 func TestSchemaPropertiesMatchTheGoStructs(t *testing.T) {
 	t.Parallel()
 	payloads := map[domain.MessageType]any{
-		domain.MessagePlan:        domain.Plan{},
-		domain.MessageImplReport:  domain.ImplReport{},
-		domain.MessageVerdict:     domain.Verdict{},
-		domain.MessageResponse:    agents.ResponseSet{},
-		domain.MessageArbitration: domain.Arbitration{},
-		domain.MessageEscalation:  domain.Escalation{},
-		domain.MessageUXAudit:     domain.UXAudit{},
+		domain.MessagePlan:         domain.Plan{},
+		domain.MessageImplReport:   domain.ImplReport{},
+		domain.MessageVerdict:      domain.Verdict{},
+		domain.MessageResponse:     agents.ResponseSet{},
+		domain.MessageArbitration:  domain.Arbitration{},
+		domain.MessageEscalation:   domain.Escalation{},
+		domain.MessageUXAudit:      domain.UXAudit{},
+		domain.MessageUXPlanReview: domain.UXPlanReview{},
 	}
 	for _, mt := range domain.MessageTypes() {
 		t.Run(mt.String(), func(t *testing.T) {

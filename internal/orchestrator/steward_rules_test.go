@@ -205,7 +205,8 @@ func TestStewardPlacementRulesBounds(t *testing.T) {
 
 // TestStewardPlacementRulesInPrompts: the set reaches exactly four kinds of
 // prompt — the product owner's plan, an engineer implementing or answering
-// feedback, a tester on the `ux` lens, and the steward — and no other; no
+// feedback, a tester on the `ux` lens, and every steward firing (its audit
+// and its review of a plan) — and no other; no
 // prompt has the section when the set is empty or the steward is off; and
 // the set is read for every firing, so one replaced mid-run reaches the
 // next firing.
@@ -218,7 +219,7 @@ func TestStewardPlacementRulesInPrompts(t *testing.T) {
 		require.NoError(t, SavePlacementRules(path, PlacementRulesFile{Rules: set}))
 	}
 
-	t.Run("only the four kinds of request can carry them", func(t *testing.T) {
+	t.Run("only the four kinds of prompt, through their requests, can carry them", func(t *testing.T) {
 		// Every other prompt kind (arbitration, escalation, the plan
 		// review judge, …) is built from a request with no field for them.
 		fset := token.NewFileSet()
@@ -251,7 +252,7 @@ func TestStewardPlacementRulesInPrompts(t *testing.T) {
 			})
 		}
 		sort.Strings(carriers)
-		assert.Equal(t, []string{"AuditRequest", "EngineerRequest", "PlanRequest", "TesterRequest"}, carriers)
+		assert.Equal(t, []string{"AuditRequest", "EngineerRequest", "PlanRequest", "TesterRequest", "UXPlanReviewRequest"}, carriers)
 	})
 
 	t.Run("engineers and testers: the ux lens only, no conflict round, read per firing", func(t *testing.T) {
@@ -374,6 +375,32 @@ func TestStewardPlacementRulesInPrompts(t *testing.T) {
 		next, err := f.Aud.request(context.Background(), Firing{Agent: domain.Agent{ID: "steward-audit-2", Role: domain.RoleSteward}}, 2)
 		require.NoError(t, err)
 		assert.Equal(t, stewardReport().Rules, next.PlacementRules)
+	})
+
+	t.Run("the steward's review of a plan, read per firing", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), UXDirName, PlacementRulesFileName)
+		reader := NewPlacementRuleReader(path, nil, nil)
+		f := uxReviewSetup(t, "", func(o *PlannerOptions) { o.PlacementRules = reader.Rules })
+		f.Runner.setPlan(planningPlan("alpha"))
+		store(t, path, setA)
+		_, err := f.fire(t)
+		require.NoError(t, err)
+		store(t, path, setB)
+		f.Runner.setPlan(planningPlan("beta"))
+		_, err = f.fire(t)
+		require.NoError(t, err)
+		reqs := f.Review.requests()
+		require.Len(t, reqs, 2)
+		for i, want := range [][]domain.UXRule{setA, setB} {
+			assert.Equal(t, want, reqs[i].PlacementRules)
+			p, err := agents.UXPlanReviewPrompt(reqs[i])
+			require.NoError(t, err)
+			assert.Contains(t, fbSection(t, p.Text, agents.PlacementRulesTitle), agents.PlacementRulesForUXPlanReview)
+			assert.Contains(t, p.Text, want[0].Rule)
+		}
+		p, err := agents.UXPlanReviewPrompt(reqs[1])
+		require.NoError(t, err)
+		assert.NotContains(t, p.Text, "Rule A", "the set replaced between two plans reached the next review")
 	})
 
 	t.Run("no section when the set is empty or the steward is off", func(t *testing.T) {

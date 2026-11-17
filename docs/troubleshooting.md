@@ -582,6 +582,25 @@ last error.
 | `could not use the UX placement rules` | `ux/placement-rules.json` could not be read, is not JSON, or holds a set over a bound (40 rules, 300 characters a rule with its surface, 8 KiB in all): usually a hand edit. The prompts that carry the rules (the product owner's plan, engineers, `ux` testers, the steward) go without them, and the warning is not repeated for the same problem. `sc audit` prints the same warning and audits without them. | Fix or delete the file; the next accepted audit writes a new set. `sc status` shows the problem on its `placement rules` line. |
 | `could not list the run's beads to decide whether a UX audit is due` | `bd` failed while the audit loop counted the beads closed since the last audit and the steward's own open ones. No audit starts until a listing works; the same error is not reported twice in a row. | `sc doctor`. |
 
+### The UX steward's plan reviews
+
+With the steward on and `steward.plan_review` true, an autopilot run shows
+every product-owner plan to the steward before any of its beads is created.
+The review happens inside the planning round, so nothing else plans while it
+runs. The steward approves the plan, with notes that are appended to the
+beads they name, or sends beads back; the product owner revises at most
+`steward.max_plan_revisions` times, and after that the veto falls. Each
+review is a `ux_plan_reviewed` event and a comment on the run epic, and
+`sc status` counts them on the steward's line. Beads an audit files are
+never reviewed.
+
+| Message | What happened | What to do |
+|---|---|---|
+| `the UX steward could not review the plan, so it was not applied` | The review failed after the supervisor's retries: the steward's session crashed, timed out or was out of credits, every reply broke a rule `sc` checks (an outcome that disagrees with its items, a bead key the plan does not have), or a `steward.principles` file could not be read. The veto fails closed (S4): nothing of the plan was created. The round counts as a failed plan, with the same counter and back-off as `the planning product owner failed`, and gives up the same way at `limits.max_plan_failures`. The count is in the message and the reason in the error. | `sc logs steward-plan-<round>` shows the session. Repeated failures are usually the steward's cartridge: `sc doctor`. To plan without reviews, set `steward.plan_review = false`. |
+| `the UX steward vetoed` | The steward still asked for revisions after the product owner had revised `steward.max_plan_revisions` times, so the beads named in its revise items, and every bead that depends on one, were dropped. The message names each with the reason. The rest of the plan was created with the steward's notes; a plan left with no beads is an empty plan, and the run idles as after any. | Nothing at once: autopilot plans again. If the same kind of bead keeps being vetoed, read the placement rules (`sc status` shows where they are) and the last audit, or raise `steward.max_plan_revisions`. |
+| `could not record the UX steward's plan review on the run epic` | `bd` would not take a review's comment on the run's epic. The plan was applied as reviewed. | `sc doctor`. The review's counts are in the `ux_plan_reviewed` events. |
+| `could not read the UX steward's state; the plan is reviewed without the last audit's screens` | `ux/state.json` exists but could not be read or parsed, so the steward reviewed the plan from the code and the placement rules alone. | Delete the file: the next accepted audit writes a new one. |
+
 ### The run and its shutdown
 
 | Message | What happened | What to do |

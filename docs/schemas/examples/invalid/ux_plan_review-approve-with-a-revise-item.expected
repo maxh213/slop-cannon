@@ -1,0 +1,2 @@
+structured: result does not match schema (ux_plan_review): 1 violation(s)
+  - at '/items/0/action': value must be 'note'

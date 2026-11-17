@@ -1,0 +1,2 @@
+structured: result does not match schema (ux_plan_review): 1 violation(s)
+  - at '/items/0/issue': value must be one of 'no_placement', 'overloads_surface', 'duplicates_existing_ui', 'breaks_placement_rule', 'other'

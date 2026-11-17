@@ -466,6 +466,10 @@ type AuditStateLast struct {
 	Beads    int                   `json:"beads"`
 	// Digest is the audit in a paragraph, for the next audit's prompt.
 	Digest string `json:"digest,omitempty"`
+	// Assessed are its screens with their counts and assessments, for the
+	// steward's reviews of product-owner plans. A state file written before
+	// plan reviews existed has none.
+	Assessed []domain.UXScreen `json:"assessed,omitempty"`
 	// Closed are the beads of Run that were already closed when it
 	// finished: "closed since the last audit" is every closed bead that is
 	// not one of these.
@@ -693,6 +697,16 @@ type StewardStatus struct {
 	Waiting string `json:"waiting,omitempty"`
 	// LastError is why the last failed audit failed.
 	LastError string `json:"last_error,omitempty"`
+	// NoAudits is set when the run makes no audits (`steward.audit_every`
+	// is 0) and the entry is here for the plan reviews alone.
+	NoAudits bool `json:"no_audits,omitempty"`
+	// PlanReviews, PlanRevisions and Vetoed count the steward's reviews of
+	// product-owner plans in this run: the reviews made, the times a review
+	// sent a plan back to the product owner, and the beads the veto
+	// dropped. Folded in with [RunVitals.WithPlanReviews].
+	PlanReviews   int `json:"plan_reviews,omitempty"`
+	PlanRevisions int `json:"plan_revisions,omitempty"`
+	Vetoed        int `json:"vetoed,omitempty"`
 }
 
 // StewardReporter is the part of [Auditor] the vitals read.
@@ -994,6 +1008,22 @@ func (a *Auditor) Fire(ctx context.Context, f Firing) (FireResult, error) {
 	}
 	a.loadLocked()
 	n := a.seqLocked() + 1
+	if stale := f.Demand.Agent != "" && f.Demand.Agent != auditDemand(n).Agent; stale || a.running {
+		// The scheduler gathered this demand while an audit was running
+		// (Demands re-offers it under its key) and reserved it once that
+		// audit had ended: it names an audit that has already been made.
+		// Firing it would start a second audit at once, outside the
+		// cadence. Nothing is fired, so nothing is announced: marking the
+		// agent as the firer's own keeps the scheduler from publishing a
+		// spawn and an end for it.
+		a.mu.Unlock()
+		a.logger().Debug("ignored a stale UX audit demand", slog.String("agent", f.Demand.Agent.String()),
+			slog.Int("next", n))
+		if f.Update != nil {
+			f.Update(f.Agent)
+		}
+		return FireResult{}, nil
+	}
 	a.seq, a.running = n, true
 	a.audits++
 	a.mu.Unlock()
@@ -1247,6 +1277,7 @@ func (a *Auditor) finish(ctx context.Context, f Firing, n int, rec AuditRecord, 
 			At: now, Commit: rec.Commit, Run: a.cfg.Run.ID, Number: n, Outcome: rec.Outcome,
 			Screens: ev.Screens, Findings: ev.Findings, Beads: ev.Beads,
 			Digest: auditDigest(n, rec.Report), Closed: closed,
+			Assessed: append([]domain.UXScreen(nil), rec.Report.Screens...),
 		}}
 		// The beads just filed are in bd now, and the next decision should
 		// see them.
@@ -1338,6 +1369,22 @@ func (v RunVitals) StewardLine() string {
 		return ""
 	}
 	var parts []string
+	if !s.NoAudits {
+		parts = s.auditParts(v)
+	}
+	if s.PlanReviews > 0 {
+		parts = append(parts, fmt.Sprintf("%s, %s sent back, %s vetoed", planCount(s.PlanReviews, "plan review"),
+			planCount(s.PlanRevisions, "plan"), planCount(s.Vetoed, "bead")))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "steward: " + strings.Join(parts, " · ")
+}
+
+// auditParts are the audit half of the steward's line.
+func (s *StewardStatus) auditParts(v RunVitals) []string {
+	var parts []string
 	switch {
 	case s.LastAt.IsZero():
 		parts = append(parts, "no audit yet")
@@ -1369,7 +1416,7 @@ func (v RunVitals) StewardLine() string {
 	if s.LastError != "" {
 		parts = append(parts, "last error: "+s.LastError)
 	}
-	return "steward: " + strings.Join(parts, " · ")
+	return parts
 }
 
 var _ StewardReporter = (*Auditor)(nil)

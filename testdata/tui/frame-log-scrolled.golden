@@ -1,7 +1,6 @@
 ▄█▓═▶  demo-20260101-120000 · autopilot · ammo 0/10 · safety off · finished
  1 Graph  2 Agents  3 Feedback  4 PRs [1m 5 Log [0m
 ────────────────────────────────────────────────────────────────────────────────
-  12:01:12 bead_state_changed   bead demo-2 in_review → changes_requested (qa re
   12:01:15 agent_spawned        fired engineer(claude/fable) at demo-2 "Retry fa
   12:01:18 response_received    demo-2 round 2: eng-demo-2-r2 answered 2 items
   12:01:21 agent_finished       eng-demo-2-r2 finished in 1m14s (exit 0, respons
@@ -20,5 +19,6 @@
   12:02:00 agent_spawned        fired engineer(claude/fable) at demo-3 "Document
   12:02:03 agent_failed         eng-demo-3-r1 failed: timeout (agent timeout aft
   12:02:06 error                error [supervisor] engineer timed out twice on d
-▌ 12:02:09 arbitration_received demo-3 round 1: PO escalation block
+  12:02:09 arbitration_received demo-3 round 1: PO escalation block
+▌ 12:02:12 bead_state_changed   bead demo-3 in_progress → needs_human (escalated
 tab next view • ? help • q stop / quit  ! engineer timed out twic… (+1 more)

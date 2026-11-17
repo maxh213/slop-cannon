@@ -1337,11 +1337,28 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 			return nil, err
 		}
 	}
+	// The UX steward reviews every autopilot plan before its beads are
+	// created, through the supervisor and inside the planning round. With
+	// the steward off, plan_review off or in brief mode there is no runner,
+	// and planning and its prompt are what they were (S8).
+	var (
+		uxReview       orchestrator.UXPlanReviewRunner
+		uxReviewPoster orchestrator.AuditPoster
+	)
+	if st := rc.Effective.Steward; st.Enabled && st.PlanReview && rc.Run.Mode == domain.RunModeAutopilot {
+		uxReview = orchestrator.SupervisorUXPlanReviewRunner(sup, func(u cartridge.Usage) {
+			c.spend.Record(u)
+			budget.Record(u)
+		})
+		uxReviewPoster = client
+	}
 	planner, err := orchestrator.NewPlanner(orchestrator.PlannerOptions{
-		Config:       rc,
-		PlannerCount: cfg.POPlanners,
-		Reviewer:     planReviewer,
-		ShimOptions:  runShimOptions,
+		Config:         rc,
+		PlannerCount:   cfg.POPlanners,
+		Reviewer:       planReviewer,
+		UXReview:       uxReview,
+		UXReviewPoster: uxReviewPoster,
+		ShimOptions:    runShimOptions,
 		// The planning firing bypasses the scheduler's firing planner, so
 		// it is metered here or nowhere (P9-17).
 		Runner:  c.spend.meterPlan(budget.MeterPlanRunner(orchestrator.SupervisorPlanRunner(sup))),
@@ -1461,7 +1478,7 @@ func assembleRun(ctx context.Context, rc *config.RunConfig, set runSetup) (_ *ca
 		if auditor != nil {
 			v = v.WithSteward(auditor)
 		}
-		return v
+		return v.WithPlanReviews(planner)
 	}
 	run.UseVitals(c.vitals)
 

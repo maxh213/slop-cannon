@@ -48,9 +48,10 @@ import (
 // text at all — the reflection test below proves it, so a new field on one
 // of them fails the build rather than passing silently.
 var redactNoText = map[events.Kind]string{
-	events.KindRoundStarted:  "a round's bead, number, kind, lenses and commit are sc's own bookkeeping and git's",
-	events.KindAgentFinished: "how a session ended: duration, exit code and the message type it produced",
-	events.KindPlanReviewed:  "candidate correlation keys, decision, provenance and round contain no prose",
+	events.KindRoundStarted:   "a round's bead, number, kind, lenses and commit are sc's own bookkeeping and git's",
+	events.KindAgentFinished:  "how a session ended: duration, exit code and the message type it produced",
+	events.KindPlanReviewed:   "candidate correlation keys, decision, provenance and round contain no prose",
+	events.KindUXPlanReviewed: "a round, a revision number, the steward's agent id, its outcome and three counts: the review's prose is on the epic, not in the event",
 }
 
 // redactMarker is planted in every string field the reflection walk fills.

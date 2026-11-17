@@ -244,3 +244,129 @@ func AcceptanceText(criteria []string) string {
 	}
 	return b.String()
 }
+
+// UXPlanReviewOutcome is the UX steward's verdict on a whole product-owner
+// plan, before any of its beads is created.
+type UXPlanReviewOutcome string
+
+// The outcomes of a plan review.
+const (
+	// UXPlanApprove lets the plan through: its notes, if any, are appended
+	// to the beads they name.
+	UXPlanApprove UXPlanReviewOutcome = "approve"
+	// UXPlanRevise sends the beads named in revise items back to the
+	// product owner, or drops them once the revisions are spent.
+	UXPlanRevise UXPlanReviewOutcome = "revise"
+)
+
+var uxPlanReviewOutcomeEnum = enum[UXPlanReviewOutcome]{kind: "UX plan review outcome",
+	values: []UXPlanReviewOutcome{UXPlanApprove, UXPlanRevise}}
+
+// UXPlanReviewOutcomes returns every outcome in declaration order.
+func UXPlanReviewOutcomes() []UXPlanReviewOutcome { return uxPlanReviewOutcomeEnum.all() }
+
+// Valid reports whether o is one of the declared outcomes.
+func (o UXPlanReviewOutcome) Valid() bool { return uxPlanReviewOutcomeEnum.valid(o) }
+
+// UXPlanReviewAction is what one item of a plan review asks for.
+type UXPlanReviewAction string
+
+// The actions of a plan review item.
+const (
+	// UXPlanNote does not block: its instruction is appended to the bead's
+	// description.
+	UXPlanNote UXPlanReviewAction = "note"
+	// UXPlanReviseBead blocks the bead until the product owner revises it.
+	UXPlanReviseBead UXPlanReviewAction = "revise"
+)
+
+var uxPlanReviewActionEnum = enum[UXPlanReviewAction]{kind: "UX plan review action",
+	values: []UXPlanReviewAction{UXPlanNote, UXPlanReviseBead}}
+
+// UXPlanReviewActions returns every action in declaration order.
+func UXPlanReviewActions() []UXPlanReviewAction { return uxPlanReviewActionEnum.all() }
+
+// Valid reports whether a is one of the declared actions.
+func (a UXPlanReviewAction) Valid() bool { return uxPlanReviewActionEnum.valid(a) }
+
+// UXPlanReviewIssue names what is wrong with a bead's place in the product.
+type UXPlanReviewIssue string
+
+// The issues a plan review item can name.
+const (
+	// UXIssueNoPlacement is a bead with a visible effect whose description
+	// does not say where it goes.
+	UXIssueNoPlacement UXPlanReviewIssue = "no_placement"
+	// UXIssueOverloadsSurface is a bead that adds to a surface that is
+	// already busy or overloaded.
+	UXIssueOverloadsSurface UXPlanReviewIssue = "overloads_surface"
+	// UXIssueDuplicatesExistingUI is a bead that adds a control for
+	// something the product can already do somewhere else.
+	UXIssueDuplicatesExistingUI UXPlanReviewIssue = "duplicates_existing_ui"
+	// UXIssueBreaksPlacementRule is a bead that puts a control where a
+	// placement rule says it does not go.
+	UXIssueBreaksPlacementRule UXPlanReviewIssue = "breaks_placement_rule"
+	// UXIssueOther is anything else.
+	UXIssueOther UXPlanReviewIssue = "other"
+)
+
+var uxPlanReviewIssueEnum = enum[UXPlanReviewIssue]{kind: "UX plan review issue", values: []UXPlanReviewIssue{
+	UXIssueNoPlacement, UXIssueOverloadsSurface, UXIssueDuplicatesExistingUI, UXIssueBreaksPlacementRule, UXIssueOther,
+}}
+
+// UXPlanReviewIssues returns every issue in declaration order.
+func UXPlanReviewIssues() []UXPlanReviewIssue { return uxPlanReviewIssueEnum.all() }
+
+// Valid reports whether i is one of the declared issues.
+func (i UXPlanReviewIssue) Valid() bool { return uxPlanReviewIssueEnum.valid(i) }
+
+// UXPlanReviewItem is the steward's word on one bead of the plan.
+type UXPlanReviewItem struct {
+	// Bead is the plan key of the bead it is about.
+	Bead string `json:"bead"`
+	// Action is note (it does not block) or revise (it does).
+	Action UXPlanReviewAction `json:"action"`
+	// Issue names what is wrong.
+	Issue UXPlanReviewIssue `json:"issue"`
+	// Detail says why, in the steward's words.
+	Detail string `json:"detail"`
+	// Instruction is what the product owner, or for a note the engineer,
+	// should do about it.
+	Instruction string `json:"instruction"`
+}
+
+// UXPlanReview is the steward's review of one plan (the `ux_plan_review`
+// message). Outcome is revise exactly when an item is a revise item; sc
+// checks that, and that every item names a bead of the plan, before acting
+// on any of it.
+type UXPlanReview struct {
+	// Outcome is approve or revise.
+	Outcome UXPlanReviewOutcome `json:"outcome"`
+	// Items are the steward's notes and objections, one per bead and issue;
+	// empty when every bead is fine.
+	Items []UXPlanReviewItem `json:"items"`
+}
+
+// Count returns how many items take each action.
+func (r UXPlanReview) Count() (notes, revise int) {
+	for _, it := range r.Items {
+		switch it.Action {
+		case UXPlanNote:
+			notes++
+		case UXPlanReviseBead:
+			revise++
+		}
+	}
+	return notes, revise
+}
+
+// ReviseItems returns the items that block their bead, in review order.
+func (r UXPlanReview) ReviseItems() []UXPlanReviewItem {
+	var out []UXPlanReviewItem
+	for _, it := range r.Items {
+		if it.Action == UXPlanReviseBead {
+			out = append(out, it)
+		}
+	}
+	return out
+}

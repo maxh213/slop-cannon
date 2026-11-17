@@ -63,6 +63,22 @@ func stewardAuditRule(sc *mock.Scenario, report any) *mock.Rule {
 		Structured(report)
 }
 
+// stewardPlanReviewNote is the note the scripted steward puts on the
+// product owner's bead when it reviews the plan.
+const stewardPlanReviewNote = "Keep the notes file out of the chat screen; it is not a control."
+
+// stewardPlanReviewRule scripts the steward's review of the product owner's
+// plan: plan_review is on by default, so an autopilot run with the steward
+// enabled reviews every plan before its beads are created.
+func stewardPlanReviewRule(sc *mock.Scenario) *mock.Rule {
+	return sc.Rule("steward-plan-review", mock.Match{Role: string(domain.RoleSteward), Task: string(events.TaskUXPlanReview)}).
+		Say("Reading the plan.").
+		Structured(domain.UXPlanReview{Outcome: domain.UXPlanApprove, Items: []domain.UXPlanReviewItem{{
+			Bead: "notes", Action: domain.UXPlanNote, Issue: domain.UXIssueOther,
+			Detail: "A notes file has no visible effect.", Instruction: stewardPlanReviewNote,
+		}}})
+}
+
 // stewardAuditConfigure turns the steward on in a fixture repository: the
 // app is the test's own helper, which serves the copy it is started in.
 func stewardAuditConfigure(t *testing.T, repo *testutil.FixtureRepo, mode, pidFile, extra string) {
@@ -86,11 +102,14 @@ func strconvQuote(s string) string {
 // the default branch, serves it, fires the steward, checks the report and
 // files the bead under the run epic with the steward's label, the two
 // criteria sc appends and what the bead must preserve. The event and the
-// epic comment are there, and the app is stopped.
+// epic comment are there, and the app is stopped. The product owner's plan
+// that made the epic was reviewed by the steward first (plan_review is on by
+// default), through the supervisor, and the audit's bead was not.
 func TestStewardAuditFilesBeads(t *testing.T) {
 	env := runFireSetup(t, false)
 	sc := runFireScenario()
 	stewardAuditRule(sc, stewardAuditReport())
+	stewardPlanReviewRule(sc)
 	require.NoError(t, sc.WriteFile(env.Scenario))
 	pidFile := filepath.Join(t.TempDir(), "app.pid")
 	stewardAuditConfigure(t, env.Repo, "fixture", pidFile, "")
@@ -138,6 +157,8 @@ func TestStewardAuditFilesBeads(t *testing.T) {
 	out := stdout.String()
 	assert.Contains(t, out, "fired steward(mock) [audit, agent steward-audit-1]", "S1: the agent id")
 	assert.Contains(t, out, "steward-audit-1 (steward) finished")
+	assert.Contains(t, out, "fired steward(mock) [ux_plan_review, agent steward-plan-1]")
+	assert.Contains(t, out, "UX plan review 1 approved the plan (1 note)")
 
 	// The bead, as bd holds it.
 	run, found, err := config.LatestRunID(env.Repo.Dir)
@@ -176,6 +197,9 @@ func TestStewardAuditFilesBeads(t *testing.T) {
 		"- Translate a reply. Now: a link under every reply. After: in the More menu under every reply.")
 	assert.Contains(t, filed.Description, "- F1, major, choice_overload, on Chat (/chat.html): 12 text actions in two rows under every reply.")
 	assert.Equal(t, domain.Priority(1), filed.Priority)
+	assert.True(t, strings.HasSuffix(planned.Description, "\n\n"+agents.UXPlanNotePrefix+stewardPlanReviewNote),
+		"the steward's note is on the product owner's bead: %q", planned.Description)
+	assert.NotContains(t, filed.Description, agents.UXPlanNotePrefix, "an audit's beads are never plan-reviewed")
 
 	// The audit on the epic, in the D-25 form.
 	msgs, err := client.Messages(context.Background(), epic.ID)
@@ -196,6 +220,12 @@ func TestStewardAuditFilesBeads(t *testing.T) {
 	}
 	assert.True(t, strings.HasPrefix(body, "UX audit: 1 screen, 1 finding, 1 bead\n\n```json\n{\n  \"type\": \"ux_audit\","),
 		"a headline and one fenced JSON block: %q", body)
+	review, ok := beads.LastMessage(msgs, domain.MessageUXPlanReview)
+	require.True(t, ok, "the epic carries the plan review: %+v", msgs)
+	onEpicReview, ok := review.UXPlanReview()
+	require.True(t, ok)
+	assert.Equal(t, domain.UXPlanApprove, onEpicReview.Outcome)
+	assert.Equal(t, domain.AgentID("steward-plan-1"), review.Agent)
 
 	// The event, in the run's log.
 	log, err := os.ReadFile(filepath.Join(runDir, "events.jsonl"))
@@ -214,6 +244,21 @@ func TestStewardAuditFilesBeads(t *testing.T) {
 		Meta: finished.Meta, Audit: 1, Agent: "steward-audit-1", Outcome: events.UXAuditFiled,
 		Commit: head, Screens: 1, Findings: 1, Beads: 1,
 	}, finished)
+	var reviewed []events.UXPlanReviewed
+	for _, line := range strings.Split(strings.TrimSpace(string(log)), "\n") {
+		if strings.Contains(line, `"kind":"ux_plan_reviewed"`) {
+			ev, err := events.Unmarshal([]byte(line))
+			require.NoError(t, err)
+			e, ok := ev.(events.UXPlanReviewed)
+			require.True(t, ok, "%T", ev)
+			reviewed = append(reviewed, e)
+		}
+	}
+	require.NotEmpty(t, reviewed)
+	assert.Equal(t, events.UXPlanReviewed{
+		Meta: reviewed[0].Meta, Round: 1, Agent: "steward-plan-1", Outcome: domain.UXPlanApprove, Notes: 1,
+	}, reviewed[0])
+	assert.FileExists(t, filepath.Join(runDir, "prompts", "steward-plan-1.md"), "fired through the supervisor")
 
 	// The files beside the screenshots, and no copy left behind.
 	auditDir := filepath.Join(runDir, orchestrator.UXDirName, orchestrator.AuditsDirName, "1")
@@ -251,6 +296,7 @@ func TestStewardAuditFilesBeads(t *testing.T) {
 	require.Equal(t, 0, code)
 	assert.Contains(t, status, "steward: last audit ")
 	assert.Contains(t, status, " filed 1 bead (1 screen, 1 finding)")
+	assert.Contains(t, status, " plan review")
 
 	// The audit's placement rules replaced the stored set, and sc status
 	// says how many there are and where.

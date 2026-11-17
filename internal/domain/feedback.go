@@ -406,11 +406,14 @@ const (
 	// MessageUXAudit wraps a UXAudit: the UX steward's report on one walk
 	// through the running product.
 	MessageUXAudit MessageType = "ux_audit"
+	// MessageUXPlanReview wraps a UXPlanReview: the UX steward's review of
+	// a product-owner plan before its beads are created.
+	MessageUXPlanReview MessageType = "ux_plan_review"
 )
 
 var messageTypeEnum = enum[MessageType]{kind: "message type", values: []MessageType{
 	MessagePlan, MessageImplReport, MessageVerdict, MessageResponse, MessageArbitration, MessageEscalation,
-	MessageUXAudit,
+	MessageUXAudit, MessageUXPlanReview,
 }}
 
 // MessageTypes returns every valid MessageType in declaration order.

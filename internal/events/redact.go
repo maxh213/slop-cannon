@@ -224,6 +224,14 @@ func RedactMessage(msg any, f TextFunc) any {
 		}
 		out := redactUXAudit(*v, f)
 		return &out
+	case domain.UXPlanReview:
+		return redactUXPlanReview(v, f)
+	case *domain.UXPlanReview:
+		if v == nil {
+			return v
+		}
+		out := redactUXPlanReview(*v, f)
+		return &out
 	case domain.Escalation:
 		return redactEscalation(v, f)
 	case *domain.Escalation:
@@ -344,4 +352,15 @@ func redactUXAudit(a domain.UXAudit, f TextFunc) domain.UXAudit {
 		return r
 	})
 	return a
+}
+
+// redactUXPlanReview rewrites the prose of a UX steward's plan review: what
+// it says is wrong and what it asks for. The bead keys, actions and issues
+// are sc's vocabulary and stay, so the items still match the plan.
+func redactUXPlanReview(r domain.UXPlanReview, f TextFunc) domain.UXPlanReview {
+	r.Items = redactSlice(r.Items, func(it domain.UXPlanReviewItem) domain.UXPlanReviewItem {
+		it.Detail, it.Instruction = f(it.Detail), f(it.Instruction)
+		return it
+	})
+	return r
 }

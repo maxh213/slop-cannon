@@ -1,7 +1,6 @@
 ▄█▓═▶  demo-20260101-120000 · autopilot · ammo 0/10 · safety off · finished
  1 Graph  2 Agents  3 Feedback  4 PRs [1m 5 Log [0m
 ────────────────────────────────────────────────────────────────────────────────
-  12:01:30 bead_updated         bead demo-2 updated (round, state)
   12:01:33 round_started        demo-2 round 2 (review) lenses qa
   12:01:36 agent_spawned        fired tester/qa(claude/fable) at demo-2 "Retry f
   12:01:39 agent_finished       tester-qa-demo-2-r2 finished in 33s (exit 0, ver
@@ -17,8 +16,9 @@
   12:02:09 arbitration_received demo-3 round 1: PO escalation block
   12:02:12 bead_state_changed   bead demo-3 in_progress → needs_human (escalated
   12:02:15 ux_audit_finished    UX audit 1 filed 1 bead (3 screens, 2 findings)
-  12:02:18 run_paused           run paused: cost_cap
-  12:02:21 run_resumed          run resumed cost_cap raised
-  12:02:24 run_stopped          run stopping: key
-▌ 12:02:27 run_finished         run finished (stopped) 1 bead delivered, 1 left 
+  12:02:18 ux_plan_reviewed     UX plan review 2 (revision 1) vetoed 1 bead (1 r
+  12:02:21 run_paused           run paused: cost_cap
+  12:02:24 run_resumed          run resumed cost_cap raised
+  12:02:27 run_stopped          run stopping: key
+▌ 12:02:30 run_finished         run finished (stopped) 1 bead delivered, 1 left 
 tab next view • ? help • q stop / quit  ! engineer timed out twic… (+1 more)

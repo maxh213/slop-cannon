@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sc://schemas/ux_plan_review.schema.json",
+  "title": "ux_plan_review",
+  "description": "The UX steward's review of a product-owner plan before any of its beads is created: approve it, with notes, or send the beads that would make the product harder to use back for revision. outcome is revise exactly when at least one item has action revise.",
+  "type": "object",
+  "required": [
+    "outcome",
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "type": "string",
+      "description": "Omit this. The orchestrator stamps it when it stores the message.",
+      "const": "ux_plan_review"
+    },
+    "outcome": {
+      "type": "string",
+      "description": "approve: every bead may be created, with your notes. revise: at least one item has action revise, and those beads go back to the product owner.",
+      "enum": [
+        "approve",
+        "revise"
+      ]
+    },
+    "items": {
+      "type": "array",
+      "description": "Your notes and objections, one entry per bead and issue. Empty when every bead is fine.",
+      "items": {
+        "$ref": "#/$defs/item"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "const": "revise"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "items": {
+            "contains": {
+              "required": [
+                "action"
+              ],
+              "properties": {
+                "action": {
+                  "const": "revise"
+                }
+              }
+            }
+          }
+        },
+        "$comment": "A revise outcome says which beads go back: at least one item must be a revise item."
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "const": "approve"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "action": {
+                  "const": "note"
+                }
+              }
+            }
+          }
+        },
+        "$comment": "An approval blocks nothing, so it carries notes only."
+      }
+    }
+  ],
+  "$defs": {
+    "item": {
+      "type": "object",
+      "required": [
+        "bead",
+        "action",
+        "issue",
+        "detail",
+        "instruction"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "bead": {
+          "type": "string",
+          "description": "The plan key of the bead this item is about, copied exactly.",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\s]+$"
+        },
+        "action": {
+          "type": "string",
+          "description": "note: the bead may be created; your instruction is added to its description for the engineer. revise: the bead goes back to the product owner with your instruction.",
+          "enum": [
+            "note",
+            "revise"
+          ]
+        },
+        "issue": {
+          "type": "string",
+          "description": "no_placement: a visible change that does not say where it goes. overloads_surface: it adds to a screen that is already busy or overloaded. duplicates_existing_ui: the product can already do this from somewhere else. breaks_placement_rule: it puts a control where a placement rule says it does not go. other: anything else.",
+          "enum": [
+            "no_placement",
+            "overloads_surface",
+            "duplicates_existing_ui",
+            "breaks_placement_rule",
+            "other"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "description": "What is wrong, naming the screen and the principle or rule you rely on.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "instruction": {
+          "type": "string",
+          "description": "What to do instead, in a sentence the product owner (or, for a note, the engineer) can act on. Never ask for a capability to be removed.",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    }
+  }
+}

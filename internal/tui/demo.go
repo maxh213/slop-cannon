@@ -247,6 +247,10 @@ func DemoScript(opts DemoOptions) []ScriptedEvent {
 	// way a plan does.
 	b.add(events.UXAuditFinished{Meta: b.meta(), Audit: 1, Agent: "steward-audit-1", Outcome: events.UXAuditFiled,
 		Commit: "2b7d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f", Screens: 3, Findings: 2, Beads: 1})
+	// The steward's review of the next plan, which loses one bead to the
+	// veto after the product owner's revision.
+	b.add(events.UXPlanReviewed{Meta: b.meta(), Round: 2, Revision: 1, Agent: "steward-plan-2-r1",
+		Outcome: domain.UXPlanRevise, Notes: 1, ReviseItems: 1, Dropped: 1})
 	b.add(events.RunPaused{Meta: b.meta(), Reason: "cost_cap"})
 	b.add(events.RunResumed{Meta: b.meta(), Reason: "cost_cap raised"})
 	b.add(events.RunStopped{Meta: b.meta(), Reason: "key"})

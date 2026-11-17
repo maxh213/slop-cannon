@@ -149,6 +149,39 @@ type UXAuditFinished struct {
 // Kind implements [Event].
 func (UXAuditFinished) Kind() Kind { return KindUXAuditFinished }
 
+// UXPlanReviewed is published each time the UX steward has reviewed a
+// product-owner plan, before any of its beads is created. A round of
+// planning publishes one per review: the first, and one after each
+// revision the steward asked for. It carries counts; the review itself is
+// posted on the run epic.
+type UXPlanReviewed struct {
+	Meta
+	// Round is the planning round the plan belongs to, the number in the
+	// steward's agent id (steward-plan-<round>).
+	Round int `json:"round"`
+	// Revision is how many times the product owner had revised the plan
+	// before this review: 0 for the first review of the round.
+	Revision int `json:"revision"`
+	// Agent is the steward that made the review.
+	Agent domain.AgentID `json:"agent"`
+	// Outcome is the steward's: approve, or revise.
+	Outcome domain.UXPlanReviewOutcome `json:"outcome"`
+	// Notes and ReviseItems count the review's items by action.
+	Notes       int `json:"notes"`
+	ReviseItems int `json:"revise_items"`
+	// Dropped is how many beads the veto dropped: the ones named in revise
+	// items and every bead that depends on one. Non-zero only on the last
+	// review of a round whose revisions were spent; a revise outcome with
+	// nothing dropped sent the plan back to the product owner.
+	Dropped int `json:"dropped"`
+}
+
+// Kind implements [Event].
+func (UXPlanReviewed) Kind() Kind { return KindUXPlanReviewed }
+
+// Vetoed reports whether the review ended its round with the veto.
+func (e UXPlanReviewed) Vetoed() bool { return e.Dropped > 0 }
+
 // ErrInvalidPlanReviewed is wrapped by every PlanReviewed.Validate failure.
 var ErrInvalidPlanReviewed = errors.New("events: invalid plan review")
 

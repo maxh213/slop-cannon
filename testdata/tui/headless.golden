@@ -26,7 +26,10 @@
 12:01:15 ✖ error [supervisor] engineer timed out twice (bead sc-3, agent eng-sc-3-r1)
 12:01:18 § sc-3 round 1: PO po-1 escalation block — the docs bead needs a human
 12:01:21 ◉ UX audit 1 filed 1 bead (3 screens, 2 findings)
-12:01:24 ‖ run paused (cost_cap)
-12:01:27 ▸ run resumed (cost_cap raised)
-12:01:30 ■ run stopping (key)
-12:01:33 ◇ run finished: stopped after 4m0s (exit 0) — 1 bead delivered, 1 needs a human
+12:01:24 ◈ UX plan review 2 sent the plan back for revision (1 revise item, 1 note)
+12:01:27 ◈ UX plan review 2 (revision 1) vetoed 1 bead (1 revise item, 1 note)
+12:01:30 ◈ UX plan review 3 approved the plan (2 notes)
+12:01:33 ‖ run paused (cost_cap)
+12:01:36 ▸ run resumed (cost_cap raised)
+12:01:39 ■ run stopping (key)
+12:01:42 ◇ run finished: stopped after 4m0s (exit 0) — 1 bead delivered, 1 needs a human

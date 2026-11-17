@@ -1044,6 +1044,34 @@ func TestStewardNeverExceedsAmmo(t *testing.T) {
 	})
 }
 
+// TestStewardAuditIgnoresAStaleDemand: the scheduler gathers the demand of
+// a running audit (the loop re-offers it under its key) and can reserve it
+// once that audit has ended, in the same pass. That stale demand names the
+// audit already made, and firing it must not start a second one outside the
+// cadence, nor announce an agent that never ran.
+func TestStewardAuditIgnoresAStaleDemand(t *testing.T) {
+	f := stewardSetup(t, "", nil)
+	require.NoError(t, f.Run.SetEpic("sc-epic"))
+	require.NoError(t, f.fire(t, f.Aud))
+	require.Equal(t, 1, f.Steward.count())
+	before, _ := f.Aud.Status()
+
+	announced := 0
+	res, err := f.Aud.Fire(context.Background(), Firing{
+		Agent: domain.Agent{ID: "steward-audit-1", Role: domain.RoleSteward}, Demand: auditDemand(1), Run: f.Run,
+		Update: func(domain.Agent) { announced++ },
+	})
+	require.NoError(t, err)
+	assert.Equal(t, FireResult{}, res)
+	assert.Equal(t, 1, f.Steward.count(), "no second audit")
+	assert.Equal(t, 1, announced, "the firer owns the agent, so the scheduler publishes nothing for it")
+	after, _ := f.Aud.Status()
+	assert.Equal(t, before, after)
+	served, live, _ := f.Serving.counts()
+	assert.Equal(t, 1, served, "no app was served for it")
+	assert.Zero(t, live)
+}
+
 // TestStewardAuditNeedsABrowser is the cartridge selector falling back: the
 // steward's own cartridge is down, the active one cannot be handed a
 // browser, and the audit ends as a failed audit with a back-off rather than

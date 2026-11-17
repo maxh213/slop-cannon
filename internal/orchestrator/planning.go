@@ -313,6 +313,19 @@ type PlannerOptions struct {
 	// replaced mid-run reaches the next plan. Nil means none (the steward
 	// is off).
 	PlacementRules func() []domain.UXRule
+	// UXReview fires the UX steward to review every plan before any of its
+	// beads is created; see [SupervisorUXPlanReviewRunner]. It is used only
+	// in autopilot with the steward enabled and `steward.plan_review` on,
+	// and nil means no plan is reviewed: a run with the steward off plans
+	// exactly as it did.
+	UXReview UXPlanReviewRunner
+	// UXReviewPoster records each review on the run epic; *beads.Client.
+	// Nil records nothing.
+	UXReviewPoster AuditPoster
+	// AuditStatePath is the UX steward's state file, which the last
+	// accepted audit's screens are read from for a review; empty means the
+	// repository's ([AuditStatePath]).
+	AuditStatePath string
 	// Prioritiser is how the planner carries out the deprioritisation an
 	// autopilot product owner asks for (Q-04): see [PlanPrioritiser] and
 	// [Planner.notes] for the convention the prompt describes. Nil means
@@ -444,6 +457,8 @@ type Planner struct {
 	resumeChecked bool
 	failed        bool
 	nextAt        time.Time
+	// ux counts the UX steward's reviews of this run's plans.
+	ux UXPlanReviewStatus
 	// planAt is when the plan now in force was applied and planFired the
 	// scheduler's Fired counter at that moment: the P8-28 watermark.
 	planAt     time.Time
@@ -1012,14 +1027,37 @@ func (p *Planner) fire(ctx context.Context, f Firing) (map[string]domain.BeadID,
 	if err != nil {
 		return nil, err
 	}
-	plan, _, err := p.opts.Runner.RunPlan(ctx, f, req)
+	raw, _, err := p.opts.Runner.RunPlan(ctx, f, req)
 	if err != nil {
 		return nil, err
 	}
 	if p.opts.Applier == nil {
 		return nil, ErrNoPlanApplier
 	}
-	plan, demotions := p.splitDemotions(plan, req.OpenBeads)
+	plan, demotions := p.splitDemotions(raw, req.OpenBeads)
+	var reviewed []uxReviewed
+	if p.uxReviewOn() && len(plan.Beads) > 0 {
+		// The UX steward sees the plan once it has passed validation and
+		// before anything is created. Its revisions are this round's.
+		if err := agents.ValidatePlan(req, plan); err != nil {
+			return nil, err
+		}
+		p.mu.Lock()
+		round := planRoundOf(f.Agent.ID, p.attempts)
+		p.mu.Unlock()
+		out, err := p.uxReview(ctx, f, round, req, raw, plan,
+			func(ctx context.Context, rev agents.PlanRevision) (domain.Plan, domain.Plan, error) {
+				next, d, err := p.revisePlan(ctx, f, round, req, rev)
+				if err == nil {
+					demotions = d
+				}
+				return next.raw, next.plan, err
+			})
+		if err != nil {
+			return nil, err
+		}
+		plan, reviewed = out.plan, out.reviews
+	}
 	res, err := agents.CreatePlanBeads(ctx, p.opts.Applier, req, plan)
 	if errors.Is(err, agents.ErrEmptyPlan) {
 		// The product owner may have asked for nothing but a
@@ -1027,6 +1065,7 @@ func (p *Planner) fire(ctx context.Context, f Firing) (map[string]domain.BeadID,
 		// creates no bead.
 		p.applyDemotions(ctx, demotions)
 		p.publishPlan(f, plan, nil, req.Epic)
+		p.postUXReviews(ctx, reviewed)
 		return nil, err
 	}
 	if err != nil {
@@ -1042,7 +1081,39 @@ func (p *Planner) fire(ctx context.Context, f Firing) (map[string]domain.BeadID,
 	}
 	p.applyDemotions(ctx, demotions)
 	p.publishPlan(f, plan, res.IDs, res.Epic)
+	p.postUXReviews(ctx, reviewed)
 	return res.IDs, nil
+}
+
+// revisedPlan is one revision of a plan: as the product owner wrote it, and
+// as it would be created.
+type revisedPlan struct {
+	raw, plan domain.Plan
+}
+
+// revisePlan fires the product owner of round again, to revise its plan
+// against the UX steward's objections (rev), and returns the new plan with
+// its Q-04 deprioritisations split off and validated like the first. The
+// firing is its own agent, po-plan-<round>-r<n>, inside the same planning
+// firing: the slot stays held and the revision is not a rejected plan.
+func (p *Planner) revisePlan(ctx context.Context, f Firing, round int, req agents.PlanRequest,
+	rev agents.PlanRevision,
+) (revisedPlan, []planDemotion, error) {
+	worker := f
+	worker.Agent.ID = uxRevisionID(round, rev.Number)
+	worker.Update = nil // the supervisor records it, like a parallel producer
+	rreq := req
+	rreq.AgentID = worker.Agent.ID
+	rreq.Revision = &rev
+	raw, _, err := p.opts.Runner.RunPlan(ctx, worker, rreq)
+	if err != nil {
+		return revisedPlan{}, nil, err
+	}
+	plan, demotions := p.splitDemotions(raw, req.OpenBeads)
+	if err := agents.ValidatePlan(req, plan); err != nil {
+		return revisedPlan{}, nil, err
+	}
+	return revisedPlan{raw: raw, plan: plan}, demotions, nil
 }
 
 // PlanPrioritiser is the slice of *beads.Client the planning loop carries
@@ -1362,6 +1433,11 @@ func (p *Planner) record(f Firing, created map[string]domain.BeadID, err error) 
 	case errors.Is(err, agents.ErrPlanRejected):
 		p.warn(fmt.Sprintf("the product owner's plan broke a planning rule and was dropped (%s in a row)",
 			planCount(rejections, "rejection")), err)
+	case errors.Is(err, ErrUXPlanReviewFailed):
+		// S4: the review fails closed. The round counts as a failed plan,
+		// with the same counter and back-off, and this is its one warning.
+		p.warn(fmt.Sprintf("the UX steward could not review the plan, so it was not applied (%s in a row)",
+			planCount(failures, "failure")), err)
 	default:
 		p.warn(fmt.Sprintf("the planning product owner failed (%s in a row)",
 			planCount(failures, "failure")), err)
@@ -1441,6 +1517,9 @@ func (p *Planner) request(ctx context.Context, f Firing) (agents.PlanRequest, er
 	if p.opts.PlacementRules != nil {
 		req.PlacementRules = p.opts.PlacementRules()
 	}
+	// With the steward reviewing plans, every visible bead says where it
+	// goes; otherwise the prompt is what it was.
+	req.UXReview = p.uxReviewOn()
 	if eff := p.cfg.Effective; eff != nil {
 		req.Research = eff.Research
 		req.MaxTimeout = eff.Limits.MaxAgentTimeout.Duration()

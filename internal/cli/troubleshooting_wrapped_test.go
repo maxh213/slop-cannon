@@ -95,6 +95,13 @@ const tsWrapBrowser = "the browser settings of a browse firing are assembled by 
 // produced`), whose rows say what to do.
 const tsWrapAudit = "a rule sc checks the steward's audit against: the firing is retried with this line quoted back, and a user reads it only inside the documented `the UX steward's audit was rejected and nothing was filed` warning or `no audit was produced`"
 
+// tsWrapUXPlanReview is for one of the rules sc checks a UX steward's plan
+// review against. The firing is retried with the line quoted back to the
+// steward, and the review fails only when every attempt breaks a rule; a
+// user then reads the rules inside the documented `the UX steward could not
+// review the plan, so it was not applied` warning.
+const tsWrapUXPlanReview = "a rule sc checks the steward's plan review against: the firing is retried with this line quoted back, and a user reads it only inside the documented `the UX steward could not review the plan, so it was not applied` warning"
+
 // tsWrappedExempt is one entry per message of tsWrappedPackages that
 // docs/troubleshooting.md deliberately does not document, keyed by the text
 // the code builds (with "…" wherever a verb interpolates something that is
@@ -626,6 +633,18 @@ var tsWrappedExempt = map[string]string{
 	"rules: …":              tsWrapStep,
 	"vibes: …":              tsWrapStep,
 	"installing the read-only bd shim in …: …": tsWrapStep,
+
+	// The UX steward's plan review (agents.ValidateUXPlanReview and the
+	// product owner's revision request, which sc assembles).
+	"item … names bead …, which is not a key of the plan: copy the key exactly":                                 tsWrapUXPlanReview,
+	"the outcome is revise but no item is a revise item: approve, or mark the item that blocks its bead revise": tsWrapUXPlanReview,
+	"the outcome is approve but … … revise: the outcome is revise when any item is":                             tsWrapUXPlanReview,
+	"the outcome … is neither approve nor revise":                                                               tsWrapUXPlanReview,
+	"…: the UX steward reviews autopilot plans only":                                                            tsWrapInvariant,
+	"…: a revision answers the UX steward's review, and this plan is not reviewed":                              tsWrapInvariant,
+	"…: revision … (they count from 1)":                                                                         tsWrapInvariant,
+	"…: a revision needs the plan it revises":                                                                   tsWrapInvariant,
+	"…: a revision needs the steward's objections":                                                              tsWrapInvariant,
 }
 
 // tsWrappedUndocumented returns every message the wrapped packages build
