@@ -771,3 +771,189 @@ func TestStatusBeadErrors(t *testing.T) {
 	_, err = rootRun(t, "--repo", repo, "status", "  ")
 	require.Error(t, err)
 }
+
+// statusWithSpend rewrites the recorded run's state.json with a budget
+// snapshot, the way a run writes one on every transition.
+func statusWithSpend(t *testing.T, dir string, edit func(*orchestrator.State), budget *orchestrator.BudgetState) {
+	t.Helper()
+	st, err := orchestrator.LoadState(dir)
+	require.NoError(t, err)
+	st.Budget = budget
+	if edit != nil {
+		edit(&st)
+	}
+	require.NoError(t, orchestrator.WriteState(dir, st))
+}
+
+// statusSpendRow is the `spend` row of a text report, or "" when it has
+// none.
+func statusSpendRow(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "spend ") {
+			return line
+		}
+	}
+	return ""
+}
+
+// TestStatusShowsSpend is P9-37's reader: what a run's agents have spent is
+// in state.json whether or not a cap is set, and `sc status` prints it for
+// a run that is live, finished or crashed. It printed nothing at all, so a
+// three-week run could only be costed from the provider's own dashboard.
+func TestStatusShowsSpend(t *testing.T) {
+	priced := &orchestrator.BudgetState{
+		Spend:  orchestrator.Spend{Tokens: 1204331, CostUSD: 12.4, HasCost: true, Firings: 87},
+		Grants: 1,
+	}
+	const pricedRow = "spend      1,204,331 tokens, $12.40 over 87 sessions"
+
+	for _, tc := range []struct {
+		name string
+		// arrange leaves the recorded run in the condition the case names.
+		arrange func(t *testing.T, dir string)
+		phase   string
+	}{
+		{"a live run", func(t *testing.T, dir string) {
+			statusWithSpend(t, dir, nil, priced)
+		}, "phase      running\n"},
+		{"a finished run", func(t *testing.T, dir string) {
+			statusUnlock(t, dir)
+			statusWithSpend(t, dir, func(st *orchestrator.State) {
+				st.Phase = orchestrator.PhaseFinished
+				st.Finish = events.FinishCompleted
+				st.FinishedAt = statusEpoch.Add(73 * time.Second)
+			}, priced)
+		}, "phase      finished (completed)\n"},
+		{"a crashed run", func(t *testing.T, dir string) {
+			statusUnlock(t, dir) // SIGKILL leaves the state file behind, not the lock
+			statusWithSpend(t, dir, nil, priced)
+		}, "phase      running (no live process: the run was killed or crashed)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, repo := statusEnv(t)
+			tc.arrange(t, statusRecord(t, repo, true))
+
+			out, err := rootRun(t, "--repo", repo, "status")
+			require.NoError(t, err)
+			require.Contains(t, out, tc.phase)
+			require.Equal(t, pricedRow, statusSpendRow(out), out)
+
+			stdout, stderr, code := runExec(t, "--json", "--repo", repo, "status")
+			require.Equal(t, 0, code, stderr)
+			var rep StatusReport
+			require.NoError(t, json.Unmarshal([]byte(stdout), &rep), stdout)
+			require.NotNil(t, rep.Spend, "the JSON report carries the spend")
+			require.Equal(t, int64(1204331), rep.Spend.Tokens)
+			require.Equal(t, 87, rep.Spend.Sessions)
+			require.NotNil(t, rep.Spend.CostUSD)
+			require.InDelta(t, 12.4, *rep.Spend.CostUSD, 1e-9)
+			var raw struct {
+				Spend map[string]json.RawMessage `json:"spend"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(stdout), &raw), stdout)
+			require.Equal(t, map[string]json.RawMessage{
+				"tokens": json.RawMessage("1204331"), "cost_usd": json.RawMessage("12.4"),
+				"sessions": json.RawMessage("87"),
+			}, raw.Spend, "the field names are part of the --json surface")
+		})
+	}
+
+	// A cartridge that reports tokens and no price: the row says nothing
+	// about cost, and neither does the JSON, because "no cost reported" is
+	// not "$0.00".
+	t.Run("no cost was reported", func(t *testing.T) {
+		_, repo := statusEnv(t)
+		statusWithSpend(t, statusRecord(t, repo, true), nil, &orchestrator.BudgetState{
+			Spend: orchestrator.Spend{Tokens: 950, Firings: 1}, Grants: 1,
+		})
+
+		out, err := rootRun(t, "--repo", repo, "status")
+		require.NoError(t, err)
+		require.Equal(t, "spend      950 tokens over 1 session", statusSpendRow(out), out)
+
+		stdout, stderr, code := runExec(t, "--json", "--repo", repo, "status")
+		require.Equal(t, 0, code, stderr)
+		var raw struct {
+			Spend map[string]json.RawMessage `json:"spend"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(stdout), &raw), stdout)
+		require.Equal(t, map[string]json.RawMessage{
+			"tokens": json.RawMessage("950"), "sessions": json.RawMessage("1"),
+		}, raw.Spend)
+	})
+
+	// No session recorded, no row and no field: a state file from before the
+	// spend was kept in it, and a run that has fired nothing yet.
+	for name, budget := range map[string]*orchestrator.BudgetState{
+		"a state file with no budget":        nil,
+		"a run that has recorded no session": {Grants: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, repo := statusEnv(t)
+			statusWithSpend(t, statusRecord(t, repo, true), nil, budget)
+
+			out, err := rootRun(t, "--repo", repo, "status")
+			require.NoError(t, err)
+			require.Empty(t, statusSpendRow(out), out)
+			require.NotContains(t, out, "tokens")
+
+			stdout, stderr, code := runExec(t, "--json", "--repo", repo, "status")
+			require.Equal(t, 0, code, stderr)
+			var top map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(stdout), &top), stdout)
+			require.Contains(t, top, "state", "the report itself is there")
+			require.NotContains(t, top, "spend")
+		})
+	}
+}
+
+// TestStatusCoversARunWhoseLogHasRotated is P9-38 where a user meets it. The
+// recorded run is written through a log small enough to roll over several
+// times, and `sc status` still reports all of it. It used to report what
+// the last two segments held: on the three-week run this was found on, the
+// last nine hours.
+func TestStatusCoversARunWhoseLogHasRotated(t *testing.T) {
+	_, repo := statusEnv(t)
+	dir := config.RunDir(repo, statusRunID)
+	_, err := orchestrator.EnsureRunDir(dir)
+	require.NoError(t, err)
+	evs := statusEvents(repo, dir)
+	log, err := orchestrator.OpenEventLogWith(dir, orchestrator.EventLogOptions{MaxBytes: 600})
+	require.NoError(t, err)
+	for _, ev := range evs {
+		require.NoError(t, log.Write(ev))
+	}
+	require.NoError(t, log.Close())
+	require.GreaterOrEqual(t, log.Rotations(), 3, "the recorded run must outgrow its two segments")
+	require.FileExists(t, filepath.Join(dir, orchestrator.EventLogHistoryName))
+
+	rep, err := RunStatus(repo, "", -1)
+	require.NoError(t, err)
+	require.NotNil(t, rep.Summary)
+	want := orchestrator.Summarise(evs, -1)
+	got := *rep.Summary
+	require.Empty(t, got.Notes, "a rotation is not damage")
+	// Only agent output is allowed to be missing: the recorded run's one
+	// line of it was in the first segment.
+	require.Equal(t, want.Events-want.Output, got.Events)
+	require.Zero(t, got.Output)
+	want.Events, want.Output = got.Events, got.Output
+	require.Equal(t, want, got, "the fold of a rotated log is the fold of the whole run")
+
+	out, err := rootRun(t, "--repo", repo, "status", "--live=false")
+	require.NoError(t, err)
+	require.Contains(t, out, "started    "+statusEpoch.Format(statusTimeFormat), "the run's first event is still read")
+	require.Regexp(t, `(?m)^beads +3\b`, out, "all three beads of the plan in the first segment")
+	require.Regexp(t, `(?m)^delivery +1 pull request, 1 merge`, out)
+}
+
+// TestStatusQuantity pins the grouping the `spend` row uses.
+func TestStatusQuantity(t *testing.T) {
+	for n, want := range map[int64]string{
+		0: "0 tokens", 1: "1 token", 999: "999 tokens", 1000: "1,000 tokens",
+		12345: "12,345 tokens", 123456: "123,456 tokens", 1204331: "1,204,331 tokens",
+		-1500: "-1,500 tokens",
+	} {
+		require.Equal(t, want, statusQuantity(n, "token"))
+	}
+}

@@ -480,8 +480,13 @@ earlier invocations already spent; a resume over a crossed cap grants one more
 budget's worth, exactly as clearing a pause in the TUI does, and then stops
 again. If a run really needs more than that, `b` in the TUI raises the cap of
 the live run; otherwise raise `limits.max_tokens` (or `limits.max_cost_usd`)
-and start a new run — a resumed run behaves by the configuration it was
-started with (P6-11).
+in the config file and resume: `[limits]` is read again on every `--resume`,
+and the new cap is held against everything the run has already spent.
+
+The spend is recorded whether or not a cap is set. `sc status` prints it as
+the `spend` row for a live, finished or crashed run, so a run that started
+with no cap can be given one later from a number you have seen, and that cap
+then applies to the whole run rather than to what it spends from then on.
 
 ## Warnings the run prints
 
@@ -531,6 +536,7 @@ exempted in the test with a written reason.
 | Message | What happened | What to do |
 |---|---|---|
 | `agent event(s) were dropped: the run log could not keep up with the agents' output` | Agents printed faster than the run could publish, so some output never reached `events.jsonl` or the TUI. The work is unaffected; the record of it has a hole. | Nothing to fix mid-run. If you need the whole transcript, the per-agent files under `<run-dir>/agents/` are written directly and are not dropped. |
+| `the run log rotated without archiving its oldest segment` | `events.jsonl` rolled over, and the lifecycle events of the segment it replaced could not be moved into `events.history.jsonl` first: the disk is full, the run directory is not writable, or something that is not a file has that name. The error on the warning says which. The run and its log carry on; `sc status` and the summary are missing that stretch of this run's history, as they were for every rotation before the history existed. | Fix what the error names; the next rotation archives again. Nothing else is affected: the bead tracker has every bead's state and `<run-dir>/agents/` has every transcript. |
 | `the agent event forwarder did not drain in time` | The same queue was still draining when the run shut down, so its last events were abandoned. | As above. |
 | `stopping immediately, agents will be killed` | A second Ctrl-C (or a second signal) arrived while the run was already stopping, so it stopped waiting for the agents. | Nothing. Worktrees and the run lock may be left behind; the next run's stale-lock notice clears the lock. |
 | `some agents could not be stopped cleanly` | One or more sessions did not exit when asked and were left to the operating system. | Check for stray cartridge processes if the machine feels busy afterwards. |

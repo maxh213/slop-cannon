@@ -28,6 +28,12 @@ import (
 //     opt-in (unset means unlimited) and are enforced only as far as the
 //     cartridges report usage. They are the [RunBudget] below.
 //
+// Only the enforcement is opt-in. The [RunBudget] is also the run's ledger:
+// it records every finished agent session whether or not a cap is set
+// (P9-37), so `state.json`, `sc status` and the end-of-run summary can say
+// what a run cost. A three-week run with no cap used to end with a spend of
+// zero over zero sessions, which told its owner nothing to set a cap by.
+//
 // There is deliberately no bead-count and no runtime cap: D-18 is the law,
 // and an autopilot run ends only when the user stops it or every cartridge
 // is out of credits. Crossing a budget therefore never *ends* an autopilot
@@ -101,9 +107,10 @@ func EffectiveLimits(cfg *config.RunConfig) config.Limits {
 }
 
 // Spend is what a run has consumed, as far as its cartridges reported it.
-// A cartridge that reports nothing leaves it at zero, and a budget over
-// nothing is never crossed: that is what "enforced only when cartridges
-// report usage" means.
+// A cartridge that reports nothing leaves the tokens and the cost at zero,
+// and a budget over nothing is never crossed: that is what "enforced only
+// when cartridges report usage" means. It is recorded for every run, capped
+// or not (P9-37).
 type Spend struct {
 	// Tokens is input plus output tokens over every metered firing (cache
 	// tokens excluded, matching [cartridge.Usage.TotalTokens]).
@@ -195,8 +202,10 @@ var (
 )
 
 // RunBudgetOptions configures [NewRunBudget]. The zero value is a budget
-// with no caps, which is what an unconfigured run has: every wrapper it
-// returns is then the thing it was given.
+// with no caps, which is what an unconfigured run has: it still meters
+// every session ([RunBudget.MeterPlanner], [RunBudget.MeterPlanRunner],
+// [RunBudget.MeterFiring]), and the two wrappers that gate
+// ([RunBudget.Work], [RunBudget.Stop]) return the thing they were given.
 type RunBudgetOptions struct {
 	// Limits supplies MaxTokens and MaxCostUSD; the other fields are
 	// ignored. Pass [EffectiveLimits] of the run's config.
@@ -219,6 +228,10 @@ type RunBudgetOptions struct {
 	// from nothing; anything else is a resume, and the budget carries that
 	// spend rather than counting from zero.
 	//
+	// The spend is carried whether or not the earlier invocation had a cap
+	// (P9-37), so a cap added between two invocations applies to everything
+	// the run has spent rather than to what it spends from then on.
+	//
 	// A resume is the user saying "carry on", so a restored spend that is
 	// already over its ceiling earns the same grant an in-process resume
 	// earns: one more budget's worth, no more. The notice naming the new
@@ -228,18 +241,27 @@ type RunBudgetOptions struct {
 	Restore BudgetState
 }
 
-// RunBudget enforces the opt-in `limits.max_tokens` and
-// `limits.max_cost_usd` budgets of one run (P9-01, D-18).
+// RunBudget records what one run spends and enforces the opt-in
+// `limits.max_tokens` and `limits.max_cost_usd` budgets over it (P9-01,
+// D-18).
+//
+// The recording is unconditional (P9-37): every finished agent session is
+// counted whether or not a cap is set, written into state.json through
+// [RunBudget.Snapshot] and carried across a resume, so a run's cost is on
+// the record before anybody decides to cap it. The enforcement is not: with
+// no cap, recording never warns, pauses or holds work back.
 //
 // It is fed by [RunBudget.Record], one call per finished agent session, and
-// acts through three wrappers the assembler puts around parts it already
+// acts through the wrappers the assembler puts around parts it already
 // builds:
 //
 //		budget := NewRunBudget(RunBudgetOptions{Limits: EffectiveLimits(cfg), Mode: cfg.Run.Mode, Run: run, Host: run})
 //		sup := NewSupervisor(SupervisorOptions{Planner: budget.MeterPlanner(feedback), …})
 //		sch := NewScheduler(SchedulerOptions{Work: budget.Work(sources), Stop: budget.Stop(planner), …})
 //
-//	  - [RunBudget.MeterPlanner] meters every firing the scheduler makes.
+//	  - [RunBudget.MeterPlanner] meters every firing the scheduler makes,
+//	    and [RunBudget.MeterPlanRunner] the planning product owner's. Both
+//	    meter with or without a cap.
 //	  - [RunBudget.Work] stops new work once a budget is crossed: no fresh
 //	    bead is implemented and no plan is made, while the work that finishes
 //	    what is already in flight — the reviews and arbitrations of a round
@@ -460,6 +482,9 @@ func (b *RunBudget) Banner() string {
 // it. Crossing a budget here publishes the banner and, in autopilot, pauses
 // the run; the caller is not told, because there is nothing for it to do —
 // the gating is the wrappers' job.
+//
+// A budget with no cap records exactly the same way and can never cross
+// anything, so it never publishes, pauses or trips (P9-37).
 //
 // Usage a cartridge did not report is zero, and zero spends nothing: a
 // budget is only ever enforced as far as the CLI counted (P9-01). In
@@ -906,9 +931,11 @@ func budgetPlural(n int64, noun string) string {
 // as what a successful one spent, and a run whose agents mostly time out
 // could otherwise overrun `max_cost_usd` for ever.
 //
-// A nil or disabled budget returns inner unchanged.
+// A budget with no cap meters all the same (P9-37): the wrapper used to
+// hand inner back unless a cap was set, so an uncapped run recorded nothing
+// at all. Only a nil budget returns inner unchanged.
 func (b *RunBudget) MeterPlanner(inner FiringPlanner) FiringPlanner {
-	if b == nil || !b.Enabled() || inner == nil {
+	if b == nil || inner == nil {
 		return inner
 	}
 	return FiringPlannerFunc(func(ctx context.Context, f Firing) (AgentFiring, error) {
@@ -938,9 +965,10 @@ func (b *RunBudget) MeterPlanner(inner FiringPlanner) FiringPlanner {
 // be fired again. So anything that reported usage is counted, whatever the
 // outcome; a session that reported none is not counted at all.
 //
-// A nil or disabled budget returns inner unchanged.
+// Like [RunBudget.MeterPlanner] it meters with or without a cap (P9-37).
+// Only a nil budget returns inner unchanged.
 func (b *RunBudget) MeterPlanRunner(inner PlanRunner) PlanRunner {
-	if b == nil || !b.Enabled() || inner == nil {
+	if b == nil || inner == nil {
 		return inner
 	}
 	return PlanRunnerFunc(func(ctx context.Context, f Firing, req agents.PlanRequest) (domain.Plan, agents.Transcript, error) {
@@ -974,8 +1002,11 @@ func UsageReported(u cartridge.Usage) bool {
 // reported nothing for the failed attempt is not counted at all, so a
 // firing that never reached the CLI is not a session
 // ([UsageReported]).
+//
+// The hooks are installed whether or not a cap is set (P9-37); a nil budget
+// installs none.
 func (b *RunBudget) MeterFiring(af *AgentFiring) {
-	if b == nil || af == nil || !b.Enabled() {
+	if b == nil || af == nil {
 		return
 	}
 	prev := af.Result

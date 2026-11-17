@@ -742,7 +742,8 @@ live run, a finished one and a crashed one. `sc stop` ends one.
 `limits.max_cost_usd` stop new work being started once they are crossed; an
 autopilot run then pauses and waits for you, and `b` in the TUI raises the
 ceiling. They are floors on when the run stops starting things, not ceilings
-on the total — the reviews already owed still fire.
+on the total — the reviews already owed still fire. What a run has spent is
+recorded with or without a cap: `sc status` shows it as the `spend` row.
 
 **Does it need GitHub?** Only for the parts that are about pull requests:
 opening them (safety on), closing beads when you merge them, and reviewing

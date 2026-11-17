@@ -686,7 +686,7 @@ A run is resumable because almost nothing about it is in memory:
 | verdicts, responses, rulings, reports | bead comments, one fenced JSON block each (D-25) |
 | run bookkeeping (round, PR number, lease, agent) | bead metadata, `sc_*` keys |
 | the frozen configuration of the run | `<run-dir>/state.json` |
-| everything that was published | `<run-dir>/events.jsonl` |
+| everything that was published | `<run-dir>/events.jsonl`, with `events.jsonl.1` and `events.history.jsonl` behind it once the log has rotated |
 | each bead's work in progress | `<run-dir>/wt/<bead-id>`, a git worktree on `sc/<bead-id>-<slug>` |
 
 ```
@@ -694,12 +694,30 @@ A run is resumable because almost nothing about it is in memory:
 ├── run.lock                     one run per repository at a time
 └── runs/<run-id>/
     ├── state.json               phase, frozen config, live agents, seq
-    ├── events.jsonl             every event, in order (+ .1 when rotated)
+    ├── events.jsonl             every event, in order; rolls over at 64 MiB
+    ├── events.jsonl.1           the segment before it (one is kept)
+    ├── events.history.jsonl     every event but agent output from the
+    │                            segments older than that: the whole run
     ├── sc.log                   the orchestrator's slog output
     ├── agents/<agent-id>.log    one transcript per agent
     ├── bin/                     the read-only bd shim each agent gets
     └── wt/<bead-id>/            one git worktree per bead
 ```
+
+The run log is bounded and still covers the whole run. `events.jsonl` rolls
+into `events.jsonl.1` at 64 MiB, replacing the segment that was there, and
+nearly all of a segment is agent output (which is also in
+`agents/<agent-id>.log`). Before a segment is replaced, every line in it
+that is not agent output is appended to `events.history.jsonl`, so the
+lifecycle of the run — plans, bead states, rounds, verdicts, pull requests,
+merges, warnings — is kept for as long as the run lasts, and the history
+file is not capped. `sc status` and the end-of-run summary read the history,
+then `.1`, then the live file; `sc watch` and `sc dash` replay `.1` and the
+live file. A rotation is journalled (`events.history.journal`, there only
+while one is under way or after a crash during one), so a run killed
+mid-rotation is read without a lifecycle event missing or counted twice, and
+is put right when the log is next opened. If the archive step itself fails,
+the rotation goes ahead without it and one warning says so.
 
 `sc resume` (or `sc run --resume`) picks the most recent run of the
 repository and:

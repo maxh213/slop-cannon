@@ -194,6 +194,30 @@ next version's entry.
 
 ### Fixed
 
+- `sc status` and the end-of-run summary cover the whole run again, however
+  long it is. The run log rotates at 64 MiB and keeps one older segment, and
+  nearly all of a segment is agent output, so on a three-week run the two
+  segments held its last nine hours and everything before that was missing
+  from both reports. A rotation now moves every event that is not agent
+  output into a third file, `events.history.jsonl`, before the oldest
+  segment is replaced, and the reports read it first. Agent output stays
+  bounded at two segments (it is also in `agents/<agent-id>.log`), and
+  `sc watch` and `sc dash` replay the two segments as before. The step is
+  safe to kill at any point, and if it fails the log rotates the old way
+  with one warning.
+- A run records what it spends whether or not a cap is set. With neither
+  `limits.max_tokens` nor `limits.max_cost_usd` configured nothing was
+  metered, so a three-week run of 3,722 agent sessions ended with a recorded
+  spend of zero. Every finished session is now counted into `state.json`
+  and carried across `--resume`, and `sc status` shows it for a live,
+  finished or crashed run: a `spend` row (`1,204,331 tokens, $12.40 over 87
+  sessions`, the cost only when a cartridge reports one) and a `spend`
+  object in `--json`. The caps themselves are unchanged and still opt-in;
+  one added later is held against everything the run has already spent.
+- A resumed run no longer starts a bead whose blockers are still open. An
+  open bead with no comments to replay used to be handed straight to an
+  engineer; it now waits until `bd ready` lists it, like every other bead.
+
 - Dandelion route generation selection now freezes each launch's spawn time
   and current/previous direct event starts, then selects history in
   `(previous event start, current event start]` before matching the exact

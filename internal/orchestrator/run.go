@@ -2787,7 +2787,13 @@ func (c *Conductor) restoreThreads(ctx context.Context, list []domain.Bead) erro
 		}
 		if len(msgs) == 0 {
 			c.restoreSettled(b.ID)
-			feedback.Track(b)
+			// Nothing to replay. An open bead reaches the loop through
+			// trackReady like any other, because `bd ready` is the whole of
+			// the dependency policy (D-20): tracking it here would start a
+			// bead whose blockers are still open.
+			if b.State != domain.BeadStateOpen {
+				feedback.Track(b)
+			}
 			continue
 		}
 		// P9-06: the gate reads the thread before the loop replays it, so a

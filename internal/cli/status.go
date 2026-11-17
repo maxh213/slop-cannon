@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,10 +27,11 @@ import (
 // `sc status` (P6-08, P6-15). Two reports live here:
 //
 //   - `sc status` folds the run log at <run-dir>/events.jsonl together with
-//     <run-dir>/state.json into the state of a run: phase, per-state bead
-//     counts, what it delivered, live agents and the last events. It needs
-//     neither bd nor git nor the process that wrote them, so it works on a
-//     run that crashed — and says so, by asking the run lock whether
+//     <run-dir>/state.json into the state of a run: phase, what its agents
+//     have spent (P9-37), per-state bead counts, what it delivered, live
+//     agents and the last events. It needs neither bd nor git nor the
+//     process that wrote them, so it works on a run that crashed — and
+//     says so, by asking the run lock whether
 //     anybody is still running it ([orchestrator.InspectLock], the same
 //     P9-04 verdict `sc run` acts on, so the two commands cannot contradict
 //     each other about one file) rather than believing a `running` that
@@ -67,10 +69,11 @@ func init() { register(newStatusCommand) }
 const statusLong = `Report what a run did and is doing.
 
 Without arguments it describes the most recent run recorded for the
-repository (--run ID picks another): its phase, how its beads are spread
-across the workflow states, what it delivered — pull requests, merges, and
-the reviews it posted on pull requests it did not open — which agents are
-live, and the last few events.
+repository (--run ID picks another): its phase, what its agents have spent
+so far (tokens, the cost when a cartridge reports one, and the number of
+agent sessions), how its beads are spread across the workflow states, what
+it delivered — pull requests, merges, and the reviews it posted on pull
+requests it did not open — which agents are live, and the last few events.
 Everything comes from the run directory — state.json and events.jsonl — so
 it also works after a crash and while another process holds the run.
 
@@ -169,8 +172,33 @@ type StatusReport struct {
 	// Reviews is the run's external pull request review progress (D-11,
 	// P8-24), absent for a run that reviewed none.
 	Reviews *StatusReviews `json:"reviews,omitempty"`
+	// Spend is what the run's agents have cost so far, from state.json
+	// (P9-37), absent until a session has been recorded.
+	Spend *StatusSpend `json:"spend,omitempty"`
 	// Notes explain anything missing or unreadable.
 	Notes []string `json:"notes,omitempty"`
+}
+
+// StatusSpend is what a run's agents have spent, as far as their cartridges
+// reported it (P9-37). It is read from state.json, which the run writes on
+// every lifecycle transition whether or not `limits.max_tokens` or
+// `limits.max_cost_usd` is set, so it is there for a live run, a finished
+// one and one that crashed, and it covers every invocation of a resumed
+// run. A live run's figure is as old as its last transition.
+//
+// The same numbers are in the report's State (`state.budget.spend`); this
+// is the form the `spend` row prints, and it is absent rather than zero for
+// a run that has recorded no session.
+type StatusSpend struct {
+	// Tokens is input plus output tokens over every recorded session
+	// (cache tokens excluded).
+	Tokens int64 `json:"tokens"`
+	// CostUSD is the cost the cartridges reported. It is absent when none
+	// of them reported one, which is not the same as a run that cost
+	// nothing.
+	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// Sessions is how many agent sessions were recorded.
+	Sessions int `json:"sessions"`
 }
 
 // StatusLive is the result of reconciling the folded run log against bd
@@ -478,6 +506,7 @@ func RunStatus(repo string, runID domain.RunID, recent int) (*StatusReport, erro
 	switch st, err := orchestrator.LoadState(rep.Dir); {
 	case err == nil:
 		rep.State = &st
+		rep.Spend = statusSpend(st)
 	case errors.Is(err, orchestrator.ErrNoState):
 		rep.Notes = append(rep.Notes, "no "+orchestrator.StateFileName+
 			" yet: the run did not reach its first lifecycle transition")
@@ -848,6 +877,7 @@ func statusHeader(b *strings.Builder, r *StatusReport) {
 		if st.Resumes > 0 {
 			row("resumes", fmt.Sprint(st.Resumes))
 		}
+		row("spend", statusSpendText(r.Spend))
 		snap := st.Run.Config
 		if snap.Cartridge != "" {
 			row("cartridge", fmt.Sprintf("%s (%s)", snap.Cartridge, cartridgeModelText(snap.Model)))
@@ -857,6 +887,57 @@ func statusHeader(b *strings.Builder, r *StatusReport) {
 		}
 		row("safety", fmt.Sprintf("%s (%s)", safetyWord(snap.Safety), statusSafetyGloss(snap.Safety)))
 	}
+}
+
+// statusSpend reads the run's recorded spend out of its state file, or nil
+// when no session has been recorded: a run that has fired nothing, or a
+// state file written before the spend was kept there.
+func statusSpend(st orchestrator.State) *StatusSpend {
+	sp := st.Spent().Spend
+	if sp.Firings <= 0 {
+		return nil
+	}
+	out := &StatusSpend{Tokens: sp.Tokens, Sessions: sp.Firings}
+	if sp.HasCost {
+		cost := sp.CostUSD
+		out.CostUSD = &cost
+	}
+	return out
+}
+
+// statusSpendText is the `spend` row: "1,204,331 tokens, $12.40 over 87
+// sessions". The cost is there only when a cartridge reported one, and the
+// whole row is left out ("") when there is no spend to report.
+func statusSpendText(s *StatusSpend) string {
+	if s == nil {
+		return ""
+	}
+	text := statusQuantity(s.Tokens, "token")
+	if s.CostUSD != nil {
+		text += fmt.Sprintf(", $%.2f", *s.CostUSD)
+	}
+	return text + " over " + statusQuantity(int64(s.Sessions), "session")
+}
+
+// statusQuantity renders "1 token" / "1,204,331 tokens": a count with its
+// thousands grouped, because a run's token total is seven digits or more.
+func statusQuantity(n int64, noun string) string {
+	digits := strconv.FormatInt(n, 10)
+	sign := ""
+	if strings.HasPrefix(digits, "-") {
+		sign, digits = "-", digits[1:]
+	}
+	var b strings.Builder
+	for i, d := range digits {
+		if i > 0 && (len(digits)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(d)
+	}
+	if n != 1 {
+		noun += "s"
+	}
+	return sign + b.String() + " " + noun
 }
 
 // statusRowLines scrubs one header value into the lines it is printed as.
