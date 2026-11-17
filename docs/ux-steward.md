@@ -291,6 +291,12 @@ can see: templates, components, styles, client code. A bead whose diff
 touches one needs a demo and the steward's approval. Leave out what is not
 seen (back-end code, migrations), or every bead will need a demo.
 
+A pattern is tried against the whole path, against each name in it, and
+against every directory the file is in. So `lib/my_app_web` covers every
+file under that directory, `*.heex` covers every template wherever it is,
+and a bare name such as `web` covers any directory called `web` at any
+depth.
+
 ## Configuration, worked through
 
 A Phoenix app whose demo data comes from a seed script, served by a small

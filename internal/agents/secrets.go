@@ -181,9 +181,17 @@ func (f *SecretFilter) Match(p string) (pattern string, excluded bool) {
 // MatchPathGlobs is the `exclude` matcher on its own: whether p — a
 // repository-relative path, with "/" separators and an optional trailing
 // "/" for a directory — matches one of patterns, and which. A pattern is
-// tried against the whole relative path and against every segment of it,
-// so "*.pem" matches "certs/server.pem" and "web" matches "web/index.html".
-// `steward.ui_paths` is matched with it too.
+// tried against the whole relative path, against every segment of it, and
+// against every directory that contains it, so "*.pem" matches
+// "certs/server.pem", "web" matches "web/index.html", and "lib/app_web"
+// matches "lib/app_web/live/page.ex". `steward.ui_paths` is matched with it
+// too.
+//
+// The containing directories were added on 2026-11-17: before, a pattern
+// with a "/" in it matched only the exact path, so `ui_paths =
+// ["lib/app_web"]` — the documented example — matched none of the files in
+// that directory and no bead was ever user-facing. For `exclude` it only
+// ever withholds more, never less.
 func MatchPathGlobs(patterns []string, p string) (pattern string, matched bool) {
 	clean := strings.Trim(strings.TrimSpace(path.Clean("/"+strings.TrimSpace(p))), "/")
 	if clean == "" || clean == "." {
@@ -196,6 +204,11 @@ func MatchPathGlobs(patterns []string, p string) (pattern string, matched bool) 
 		}
 		for _, seg := range segments {
 			if ok, _ := path.Match(pat, seg); ok {
+				return pat, true
+			}
+		}
+		for i := 1; i < len(segments); i++ {
+			if ok, _ := path.Match(pat, strings.Join(segments[:i], "/")); ok {
 				return pat, true
 			}
 		}

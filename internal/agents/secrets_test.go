@@ -88,6 +88,40 @@ func TestSecretFilterMatchesTheBuiltInPatterns(t *testing.T) {
 		"the built-in patterns come first and are always present")
 }
 
+// A pattern with a "/" in it matches the files under the directory it
+// names, not only that exact path. `steward.ui_paths = ["lib/app_web"]` is
+// the documented example, and it used to match none of the files in
+// lib/app_web, so no bead was ever user-facing.
+func TestMatchPathGlobsMatchesFilesUnderADirectoryPattern(t *testing.T) {
+	t.Parallel()
+	globs := []string{"lib/app_web", "assets/js", "lib/app/kinds/*", "*.heex"}
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"lib/app_web", "lib/app_web"},
+		{"lib/app_web/live/page.ex", "lib/app_web"},
+		{"lib/app_web/components/core.ex", "lib/app_web"},
+		{"assets/js/app.js", "assets/js"},
+		{"lib/app/kinds/csv/sheet.ex", "lib/app/kinds/*"},
+		{"lib/app/live/show.html.heex", "*.heex"},
+	} {
+		pattern, ok := agents.MatchPathGlobs(globs, tc.path)
+		assert.True(t, ok, "%s must match", tc.path)
+		assert.Equal(t, tc.want, pattern, tc.path)
+	}
+	for _, miss := range []string{
+		"lib/app_webhooks/handler.ex", // a sibling whose name starts the same
+		"lib/app/accounts.ex",
+		"test/app_web/live/page_test.exs", // the same tail under another root
+		"assets/css/app.css",
+		"lib/app/kinds.ex",
+	} {
+		_, ok := agents.MatchPathGlobs(globs, miss)
+		assert.False(t, ok, "%s must not match", miss)
+	}
+}
+
 // A nil filter is still a filter: the built-in patterns apply, so a caller
 // that forgot to build one does not silently leak.
 func TestNilSecretFilterStillExcludesTheBuiltIns(t *testing.T) {
